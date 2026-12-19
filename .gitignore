@@ -1,0 +1,8 @@
+# journaux et fichiers propres à chaque PC
+runs/
+sauvegarde/
+dist/
+calibrage.txt
+STOP
+__pycache__/
+*.pyc

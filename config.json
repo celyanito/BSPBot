@@ -1,0 +1,66 @@
+{
+  "_aide": "Réglages de BSPBot. Les points sont en pixels pour un écran de référence (resolution_reference) ; ils sont mis à l'échelle automatiquement si ton écran a une autre taille (même format 16:9 conseillé). Pour relever un point : python calibrer.py, souris dessus, F7.",
+
+  "titre_fenetre": "BlockStarPlanet",
+  "resolution_reference": [1920, 1080],
+
+  "reglages": {
+    "tours_par_monde": 3,
+    "echecs_avant_sortie": 2
+  },
+
+  "_aide_mondes": "Au démarrage, le bot vérifie que ces deux mondes sont les 2 premiers de « Joués Récemment » (reconnus par leur vignette). Sinon, il les cherche (onglet Rechercher), entre dedans puis ressort, pour qu'ils y apparaissent. --sans-preparation pour sauter cette étape.",
+  "mondes": [
+    {"nom": "dokoncz MIKUS UWU!", "createur": "Mikalo26", "recherche": "dokoncz", "vignette": "mondes/dokoncz.png"},
+    {"nom": "Ile razy miałeś Vip'a", "createur": "arita1", "recherche": "ile razy", "vignette": "mondes/ile_razy.png"}
+  ],
+  "grille": {
+    "_aide": "Cartes de mondes : x de la 1re carte, écart entre deux cartes, haut des cartes dans À Moi et dans les résultats de recherche. seuil = écart max pour reconnaître une vignette.",
+    "x0": 16, "pas_x": 318, "y_a_moi": 307, "y_recherche": 311, "colonnes": 6, "seuil": 25
+  },
+
+  "_aide_mouvement": "Enchaînement joué à chaque départ, dès que le socle devient rouge foncé. Touches : une lettre (A-Z) ou ESPACE, MAJ, CTRL, HAUT, BAS, GAUCHE, DROITE. Sur un clavier QWERTY, les touches Z/Q/S/D deviennent W/A/S/D.",
+  "mouvement": [
+    {"appuyer": ["S", "D"]},
+    {"attendre_ms": 120},
+    {"relacher": ["D", "S"]},
+    {"attendre_ms": 500},
+    {"appuyer": ["Z"]},
+    {"attendre_ms": 200},
+    {"relacher": ["Z"]},
+    {"attendre_ms": 200},
+    {"appuyer": ["S"]},
+    {"attendre_ms": 500},
+    {"relacher": ["S"]}
+  ],
+
+  "_aide_points": "Points de détection : x, y et la couleur attendue à cet endroit. Les points « _clic » n'ont pas de couleur : c'est juste là où le bot clique.",
+  "points": {
+    "popup":                {"x": 900,  "y": 644, "couleur": "#D34529", "note": "bouton Ok de « Tu es toujours là ? »"},
+    "onglet_a_moi":         {"x": 1157, "y": 175, "couleur": "#39B09C", "note": "onglet À Moi (liste des mondes)"},
+    "onglet_a_moi_clic":    {"x": 1155, "y": 166, "note": "clic sur l'onglet À Moi"},
+    "carte2":               {"x": 458,  "y": 687, "couleur": "#17A6FF", "note": "2e carte de « Joués Récemment »"},
+    "joue":                 {"x": 1445, "y": 813, "couleur": "#498031", "note": "bouton Joue"},
+    "partez":               {"x": 1200, "y": 509, "couleur": "#FFFFFF", "note": "texte PARTEZ !"},
+    "marques":              {"x": 595,  "y": 489, "couleur": "#FFFFFF", "note": "texte À vos marques"},
+    "socle":                {"x": 754,  "y": 988, "couleur": "#840000", "note": "socle rouge foncé = chrono lancé"},
+    "suivant":              {"x": 1074, "y": 987, "couleur": "#6ED03F", "note": "TERMINÉ : bouton Suivant"},
+    "suivant_panneau":      {"x": 608,  "y": 987, "couleur": "#6ED03F", "note": "TERMINÉ avec le panneau Commentaires ouvert"},
+    "suivant_panneau_clic": {"x": 494,  "y": 996, "note": "clic sur Suivant quand le panneau est ouvert"},
+    "rejouer":              {"x": 889,  "y": 922, "couleur": "#379EF7", "note": "Tu reçois : Rejouer"},
+    "maison":               {"x": 754,  "y": 988, "couleur": "#D34629", "note": "Tu reçois : Maison"},
+    "fleche_clic":          {"x": 50,   "y": 50,  "note": "flèche rouge en haut à gauche"},
+    "fleche_fond":          {"x": 24,   "y": 24,  "couleur": "#D34629", "note": "fond de la flèche rouge"},
+    "engrenage":            {"x": 1868, "y": 52,  "couleur": "#379EF7", "note": "engrenage (seulement dans un parcours)"},
+    "recommencer":          {"x": 966,  "y": 566, "couleur": "#379EF7", "note": "menu « Et maintenant ?! » : Recommencer"},
+    "menu_fond":            {"x": 692,  "y": 566, "couleur": "#97C9F3", "note": "fond bleu clair de ce menu"},
+    "menu_maison":          {"x": 716,  "y": 516, "couleur": "#D34629", "note": "menu « Et maintenant ?! » : bouton Maison"},
+    "menu_maison_clic":     {"x": 770,  "y": 566, "note": "clic sur ce bouton Maison"},
+    "vide_clic":            {"x": 1280, "y": 140, "note": "zone neutre pour fermer une fenêtre ouverte par erreur"},
+    "onglet_rechercher_clic": {"x": 1375, "y": 170, "note": "clic sur l'onglet Rechercher"},
+    "champ_recherche_clic": {"x": 915,  "y": 265, "note": "clic dans le champ « Cherche... »"},
+    "bouton_recherche_clic": {"x": 1231, "y": 265, "note": "loupe bleue à droite du champ (champ vide ou en cours de frappe)"},
+    "bouton_effacer":       {"x": 1170, "y": 285, "couleur": "#379EF7", "note": "bouton X bleu (affiché après une recherche)"},
+    "bouton_effacer_clic":  {"x": 1193, "y": 265, "note": "clic sur ce X"}
+  }
+}

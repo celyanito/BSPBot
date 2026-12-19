@@ -1,0 +1,747 @@
+"""BSPBot : boucle de parcours BlockStarPlanet (remplace autopknew1 / autopk_v2 de MacroTool).
+
+Fonctionnement : une machine à états qui regarde l'écran (signatures de 1 ou 2 pixels), agit,
+et recommence. Elle :
+  - fait 3 tours d'un monde puis Maison, et entre dans la 2e carte de « Joués Récemment »
+    (= l'autre monde : alternance voulue, plus de 3 tours d'affilée donne moins d'XP) ;
+  - part au moment exact où le socle redevient rouge foncé (chrono lancé) ;
+  - en cas de mort (pas de TERMINÉ 2,5 s après le mouvement) : flèche rouge → Recommencer ;
+  - ferme le message « Tu es toujours là ? » où qu'il apparaisse ;
+  - se sort des écrans inconnus (secours dans le parcours, clic dans le vide ailleurs) ;
+  - écrit un journal (events.csv), des stats (stats.json) et des captures des anomalies.
+
+F8 : pause demandée (bip grave) — prise à la fin du cycle de 3 tours, sur la liste des mondes
+     (long bip grave) ; F8 à nouveau = reprise (bip aigu).
+F9 maintenue ~0,5 s : arrêt immédiat (deux bips). Aussi : fichier STOP dans le dossier, ou --minutes.
+Le jeu doit être en plein écran sur l'écran principal. Ne jamais envoyer Échap
+(ça bascule le plein écran).
+
+Tous les réglages (points à l'écran, couleurs, enchaînement des touches, titre de la fenêtre)
+sont dans config.json ; calibrer.py aide à relever et vérifier les points sur un autre PC.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import ctypes
+import ctypes.wintypes as wt
+import json
+import os
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+# ---------------------------------------------------------------- Win32
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+gdi32 = ctypes.WinDLL("gdi32")
+winmm = ctypes.WinDLL("winmm")
+user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # PerMonitorV2 : pixels physiques
+winmm.timeBeginPeriod(1)
+
+user32.GetDC.restype = wt.HDC
+user32.GetDC.argtypes = [wt.HWND]
+gdi32.GetPixel.restype = wt.DWORD
+gdi32.GetPixel.argtypes = [wt.HDC, ctypes.c_int, ctypes.c_int]
+user32.GetForegroundWindow.restype = wt.HWND
+user32.FindWindowW.restype = wt.HWND
+user32.FindWindowW.argtypes = [wt.LPCWSTR, wt.LPCWSTR]
+user32.MapVirtualKeyW.argtypes = [wt.UINT, wt.UINT]
+user32.MapVirtualKeyW.restype = wt.UINT
+user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+user32.GetAsyncKeyState.restype = ctypes.c_short
+user32.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
+user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
+CLR_INVALID = 0xFFFFFFFF
+
+ULONG_PTR = ctypes.c_size_t
+
+
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [("wVk", wt.WORD), ("wScan", wt.WORD), ("dwFlags", wt.DWORD),
+                ("time", wt.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+
+class MOUSEINPUT(ctypes.Structure):
+    _fields_ = [("dx", wt.LONG), ("dy", wt.LONG), ("mouseData", wt.DWORD),
+                ("dwFlags", wt.DWORD), ("time", wt.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+
+class HARDWAREINPUT(ctypes.Structure):
+    _fields_ = [("uMsg", wt.DWORD), ("wParamL", wt.WORD), ("wParamH", wt.WORD)]
+
+
+class _U(ctypes.Union):
+    _fields_ = [("ki", KEYBDINPUT), ("mi", MOUSEINPUT), ("hi", HARDWAREINPUT)]
+
+
+class INPUT(ctypes.Structure):
+    _fields_ = [("type", wt.DWORD), ("u", _U)]
+
+
+user32.SendInput.argtypes = [wt.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+KEYUP = 0x0002
+MOUSE_LEFTDOWN, MOUSE_LEFTUP = 0x0002, 0x0004
+VK: dict[str, int] = {}  # rempli par appliquer_config() avec les touches du mouvement
+VK_SPECIALES = {"ESPACE": 0x20, "SPACE": 0x20, "MAJ": 0x10, "SHIFT": 0x10, "CTRL": 0x11,
+                "GAUCHE": 0x25, "HAUT": 0x26, "DROITE": 0x27, "BAS": 0x28,
+                "LEFT": 0x25, "UP": 0x26, "RIGHT": 0x27, "DOWN": 0x28}
+VK_F8 = 0x77  # pause / reprise
+VK_F9 = 0x78  # arrêt (maintenu ~0,5 s)
+kernel32 = ctypes.WinDLL("kernel32")
+
+
+class Interruption(Exception):
+    """Levée dans les attentes quand on demande pause ou arrêt (F8 / F9)."""
+
+
+class Raccourcis:
+    """Surveille F8/F9 dans un fil à part, pour réagir même au milieu d'un tour."""
+
+    def __init__(self):
+        import threading
+        self.pause = False
+        self.stop = False
+        threading.Thread(target=self._boucle, daemon=True).start()
+
+    def _boucle(self):
+        f8_avant, f9_depuis = False, None
+        while not self.stop:
+            f8 = bool(user32.GetAsyncKeyState(VK_F8) & 0x8000)
+            if f8 and not f8_avant:
+                # self.pause = « pause voulue » : le bot la prend à la fin du cycle de 3 tours
+                self.pause = not self.pause
+                kernel32.Beep(500 if self.pause else 900, 150)  # grave = pause demandée, aigu = reprise
+            f8_avant = f8
+            if user32.GetAsyncKeyState(VK_F9) & 0x8000:
+                f9_depuis = f9_depuis or time.time()
+                if time.time() - f9_depuis > 0.5:
+                    self.stop = True
+                    kernel32.Beep(700, 120); kernel32.Beep(400, 300)
+            else:
+                f9_depuis = None
+            time.sleep(0.03)
+
+_dc = user32.GetDC(None)
+
+
+def px(x: int, y: int) -> tuple[int, int, int]:
+    c = gdi32.GetPixel(_dc, x, y)
+    if c == CLR_INVALID:  # lecture impossible : ne doit jamais passer pour du blanc
+        return -999, -999, -999
+    return c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF
+
+
+def match(p, tol: int) -> bool:
+    x, y, rgb = p
+    r, g, b = px(x, y)
+    return (abs(r - (rgb >> 16 & 0xFF)) <= tol and abs(g - (rgb >> 8 & 0xFF)) <= tol
+            and abs(b - (rgb & 0xFF)) <= tol)
+
+
+def hexpx(x, y) -> str:
+    r, g, b = px(x, y)
+    return f"#{r:02X}{g:02X}{b:02X}"
+
+
+def _send(inp: INPUT):
+    user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+
+
+held: set[str] = set()
+
+
+def key(name: str, down: bool):
+    vk = VK[name]
+    inp = INPUT(type=1)
+    inp.u.ki = KEYBDINPUT(vk, user32.MapVirtualKeyW(vk, 0), 0 if down else KEYUP, 0, 0)
+    _send(inp)
+    (held.add if down else held.discard)(name)
+
+
+def release_all():
+    for k in list(VK):
+        try:
+            key(k, False)
+        except Exception:
+            pass
+
+
+def click(x: int, y: int):
+    user32.SetCursorPos(x, y)
+    time.sleep(0.03)
+    for flag in (MOUSE_LEFTDOWN, MOUSE_LEFTUP):
+        inp = INPUT(type=0)
+        inp.u.mi = MOUSEINPUT(0, 0, 0, flag, 0, 0)
+        _send(inp)
+        time.sleep(0.01)
+
+
+def taper(texte: str):
+    """Tape du texte caractère par caractère (Unicode : marche quel que soit le clavier)."""
+    for ch in texte:
+        for flag in (0x0004, 0x0004 | KEYUP):  # KEYEVENTF_UNICODE
+            inp = INPUT(type=1)
+            inp.u.ki = KEYBDINPUT(0, ord(ch), flag, 0, 0)
+            _send(inp)
+            time.sleep(0.02)
+
+
+def precise_sleep(seconds: float):
+    end = time.perf_counter() + seconds
+    if seconds > 0.02:
+        time.sleep(seconds - 0.015)
+    while time.perf_counter() < end:
+        pass
+
+
+def foreground_title() -> str:
+    h = user32.GetForegroundWindow()
+    buf = ctypes.create_unicode_buffer(256)
+    user32.GetWindowTextW(h, buf, 256)
+    return buf.value
+
+
+# ---------------------------------------------------------------- écran (réglages dans config.json)
+ECRAN_W, ECRAN_H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)  # écran principal, pixels physiques
+CONFIG_DEFAUT = Path(__file__).with_name("config.json")
+
+
+def code_touche(nom: str) -> int:
+    nom = nom.strip().upper()
+    if len(nom) == 1 and ("A" <= nom <= "Z" or "0" <= nom <= "9"):
+        return ord(nom)
+    if nom in VK_SPECIALES:
+        return VK_SPECIALES[nom]
+    raise ValueError(f"touche inconnue dans config.json : {nom!r}")
+
+
+def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
+    """Lit config.json et remplit les constantes d'écran (mises à l'échelle de l'écran réel)."""
+    global POPUP, AMOI, AMOI_CLIC, CARTE2, JOUE, PARTEZ, MARQUES, SOCLE, SUIVANT, SUIVANT_PANNEAU
+    global SUIVANT_PANNEAU_CLIC, REJOUER, MAISON, FLECHE, FLECHE_FOND, ENGRENAGE, RECOMMENCER
+    global MENU_FOND, MENU_MAISON, MENU_MAISON_CLIC, VIDE, ECHECS_AVANT_SORTIE, TITRE, MOUVEMENT
+    global MONDES, GRILLE, RECHERCHER_CLIC, CHAMP_CLIC, LOUPE_CLIC, EFFACER, EFFACER_CLIC
+    cfg = json.loads(Path(path).read_text(encoding="utf-8"))
+    ref_w, ref_h = cfg.get("resolution_reference", [1920, 1080])
+    sx, sy = ECRAN_W / ref_w, ECRAN_H / ref_h
+    pts = cfg["points"]
+
+    def pt(nom):  # point de détection : (x, y, 0xRRGGBB)
+        p = pts[nom]
+        return round(p["x"] * sx), round(p["y"] * sy), int(p["couleur"].lstrip("#"), 16)
+
+    def clic(nom):  # point de clic : (x, y)
+        p = pts[nom]
+        return round(p["x"] * sx), round(p["y"] * sy)
+
+    POPUP, AMOI, AMOI_CLIC = pt("popup"), pt("onglet_a_moi"), clic("onglet_a_moi_clic")
+    CARTE2, JOUE, PARTEZ, MARQUES = pt("carte2"), pt("joue"), pt("partez"), pt("marques")
+    SOCLE, SUIVANT, SUIVANT_PANNEAU = pt("socle"), pt("suivant"), pt("suivant_panneau")
+    SUIVANT_PANNEAU_CLIC = clic("suivant_panneau_clic")
+    REJOUER, MAISON = pt("rejouer"), pt("maison")
+    FLECHE, FLECHE_FOND, ENGRENAGE = clic("fleche_clic"), pt("fleche_fond"), pt("engrenage")
+    RECOMMENCER, MENU_FOND, MENU_MAISON = pt("recommencer"), pt("menu_fond"), pt("menu_maison")
+    MENU_MAISON_CLIC, VIDE = clic("menu_maison_clic"), clic("vide_clic")
+    ECHECS_AVANT_SORTIE = int(cfg.get("reglages", {}).get("echecs_avant_sortie", 2))
+    TITRE = cfg.get("titre_fenetre", "BlockStarPlanet")
+
+    MOUVEMENT = []
+    for etape in cfg["mouvement"]:
+        if "attendre_ms" in etape:
+            MOUVEMENT.append(("attendre", float(etape["attendre_ms"]) / 1000))
+        elif "appuyer" in etape or "relacher" in etape:
+            bas = "appuyer" in etape
+            for nom in etape["appuyer" if bas else "relacher"]:
+                nom = nom.strip().upper()
+                VK[nom] = code_touche(nom)
+                MOUVEMENT.append(("touche", nom, bas))
+        else:
+            raise ValueError(f"étape de mouvement inconnue dans config.json : {etape}")
+
+    # préparation : les deux mondes en tête de « Joués Récemment »
+    MONDES = []
+    for m in cfg.get("mondes", []):
+        m = dict(m)
+        m["vignette"] = str((Path(path).parent / m["vignette"]).resolve())
+        MONDES.append(m)
+    g = cfg.get("grille", {})
+    GRILLE = dict(x0=g.get("x0", 16) * sx, pas_x=g.get("pas_x", 318) * sx, larg=302 * sx, haut=295 * sy,
+                  y_a_moi=g.get("y_a_moi", 307) * sy, y_recherche=g.get("y_recherche", 311) * sy,
+                  colonnes=int(g.get("colonnes", 6)), seuil=float(g.get("seuil", 25)), sx=sx, sy=sy)
+    if MONDES:
+        RECHERCHER_CLIC, CHAMP_CLIC = clic("onglet_rechercher_clic"), clic("champ_recherche_clic")
+        LOUPE_CLIC, EFFACER, EFFACER_CLIC = clic("bouton_recherche_clic"), pt("bouton_effacer"), clic("bouton_effacer_clic")
+    return cfg
+
+
+def detect() -> str:
+    if match(POPUP, 12):
+        return "POPUP"
+    if match(REJOUER, 6) and match(MAISON, 8):
+        return "RECOIS"
+    if match(SUIVANT, 6) or match(SUIVANT_PANNEAU, 6):
+        return "TERMINE"
+    if match(RECOMMENCER, 6) and match(MENU_FOND, 10):
+        return "MENU"
+    if match(AMOI, 6):
+        return "LISTE"
+    if match(FLECHE_FOND, 8) and match(ENGRENAGE, 8):
+        if match(PARTEZ, 3) or match(MARQUES, 3):
+            return "COMPTE"
+        return "PARCOURS"
+    return "INCONNU"
+
+
+# ---------------------------------------------------------------- bot
+class Bot:
+    def __init__(self, folder: Path, tours_par_monde: int, preparer: bool = True):
+        self.a_preparer = preparer and bool(MONDES)
+        self.seulement_preparer = False
+        self.folder = folder
+        self.shots = folder / "captures"
+        self.shots.mkdir(parents=True, exist_ok=True)
+        self.tours_par_monde = tours_par_monde
+        self.tours_monde = 0
+        self.stats = dict(debut=datetime.now().isoformat(timespec="seconds"), tours=0, morts=0,
+                          entrees=0, popups=0, secours=0, hors_parcours=0, inconnu_long=0,
+                          pause_focus_s=0, delai_partez_socle_ms=[])
+        self.events = open(folder / "events.csv", "a", newline="", encoding="utf-8")
+        self.csv = csv.writer(self.events)
+        self.t0 = time.time()
+        self.last_stats = 0.0
+        self.unknown_since: float | None = None
+        self.n_shots = 0
+        self.echecs = 0  # départs ratés d'affilée (mort ou socle jamais foncé)
+        self.keys = Raccourcis()
+
+    # -- journal
+    def log(self, event: str, detail: str = ""):
+        now = datetime.now().strftime("%H:%M:%S.%f")[:-3]
+        self.csv.writerow([now, event, self.tours_monde, detail])
+        self.events.flush()
+        print(f"{now} {event:<14} m{self.tours_monde} {detail}", flush=True)
+
+    def rotate_log(self):
+        """events.csv au-delà de 20 Mo → events.old.csv (une seule archive)."""
+        if self.events.tell() < 20_000_000:
+            return
+        self.events.close()
+        path = self.folder / "events.csv"
+        path.replace(self.folder / "events.old.csv")
+        self.events = open(path, "a", newline="", encoding="utf-8")
+        self.csv = csv.writer(self.events)
+        self.log("journal_tourne")
+
+    def shot(self, tag: str):
+        if self.n_shots >= 400:
+            return
+        try:
+            from PIL import ImageGrab
+            img = ImageGrab.grab(bbox=(0, 0, ECRAN_W, ECRAN_H))
+            img = img.resize((ECRAN_W // 2, ECRAN_H // 2))
+            name = f"{datetime.now():%H%M%S}_{tag}.jpg"
+            img.save(self.shots / name, quality=70)
+            self.n_shots += 1
+        except Exception as e:  # capture = bonus, jamais bloquant
+            self.log("capture_err", repr(e))
+
+    def save_stats(self, force=False):
+        if not force and time.time() - self.last_stats < 30:
+            return
+        self.last_stats = time.time()
+        s = dict(self.stats)
+        d = s.pop("delai_partez_socle_ms")
+        s["duree_min"] = round((time.time() - self.t0) / 60, 1)
+        s["tours_par_heure"] = round(s["tours"] / max(s["duree_min"], 0.1) * 60)
+        if d:
+            s["delai_partez_socle_ms_moy"] = round(sum(d[-200:]) / len(d[-200:]))
+        s["maj"] = datetime.now().isoformat(timespec="seconds")
+        (self.folder / "stats.json").write_text(json.dumps(s, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    # -- attentes
+    def wait_for(self, cond, timeout: float, step: float = 0.01) -> bool:
+        end = time.perf_counter() + timeout
+        while time.perf_counter() < end:
+            if self.keys.stop:  # F9 : arrêt immédiat (la pause F8, elle, attend la fin du cycle)
+                raise Interruption()
+            if cond():
+                return True
+            time.sleep(step)
+        return False
+
+    # -- actions
+    def click_until(self, xy, cond, what: str, tries: int = 4, wait: float = 1.5) -> bool:
+        """Clique puis attend que l'écran change ; recommence si le clic a été ignoré."""
+        for i in range(tries):
+            time.sleep(0.12)  # laisse le bouton finir d'apparaître
+            click(*xy)
+            if self.wait_for(cond, wait):
+                if i:
+                    self.log("clic_repete", f"{what} x{i + 1}")
+                return True
+        self.log("clic_sans_effet", what)
+        return False
+
+    def is_recois(self) -> bool:
+        return match(REJOUER, 6) and match(MAISON, 8)
+
+    def press_suivant(self) -> bool:
+        """TERMINÉ → Tu reçois, que le panneau Commentaires soit ouvert ou non."""
+        for _ in range(4):
+            if match(SUIVANT_PANNEAU, 6) and not match(SUIVANT, 6):
+                xy = SUIVANT_PANNEAU_CLIC
+            else:
+                xy = SUIVANT[:2]
+            if self.click_until(xy, self.is_recois, "suivant", tries=1, wait=2):
+                return True
+        return False
+
+    def echec(self, why: str):
+        """Départ raté. Après plusieurs d'affilée, le jeu bloque souvent le départ avant le message
+        « Tu es toujours là ? » : on sort du parcours (flèche → Maison) pour qu'il s'affiche."""
+        self.echecs += 1
+        if self.echecs < ECHECS_AVANT_SORTIE:
+            if why == "mort":
+                self.restart("mort")
+            return
+        self.echecs = 0
+        self.stats["sorties"] = self.stats.get("sorties", 0) + 1
+        if not (match(FLECHE_FOND, 8) and match(ENGRENAGE, 8)):
+            return
+        click(*FLECHE)
+        if self.wait_for(lambda: match(MENU_MAISON, 8) and match(RECOMMENCER, 6), 3):
+            self.click_until(MENU_MAISON_CLIC, lambda: not match(RECOMMENCER, 6), "menu_maison")
+            self.log("sortie_maison", why)
+            time.sleep(1.5)
+        else:
+            self.log("sortie_echec", why)
+
+    def restart(self, why: str) -> bool:
+        if not (match(FLECHE_FOND, 8) and match(ENGRENAGE, 8)):
+            self.log("restart_refus", f"{why} : pas dans un parcours")
+            return False
+        click(*FLECHE)
+        if not self.wait_for(lambda: match(RECOMMENCER, 6), 3):
+            self.log("restart_echec", why)
+            return False
+        click(RECOMMENCER[0], RECOMMENCER[1])
+        self.log("recommencer", why)
+        return True
+
+    def tour(self):
+        """Depuis le parcours ou le compte à rebours : un tour complet."""
+        if not self.wait_for(lambda: match(PARTEZ, 3) or match(POPUP, 12), 30):
+            self.log("pas_de_partez")
+            return
+        if match(POPUP, 12):
+            return
+        t_partez = time.perf_counter()
+        if not self.wait_for(lambda: match(SOCLE, 15), 4, step=0.002):
+            self.log("pas_de_socle")
+            self.echec("socle")
+            return
+        self.stats["delai_partez_socle_ms"].append(round((time.perf_counter() - t_partez) * 1000))
+        # mouvement de config.json, minuté depuis le vrai départ
+        for etape in MOUVEMENT:
+            if etape[0] == "attendre":
+                precise_sleep(etape[1])
+            else:
+                key(etape[1], etape[2])
+        if self.wait_for(lambda: match(SUIVANT, 6) or match(SUIVANT_PANNEAU, 6), 2.5):
+            self.stats["tours"] += 1
+            self.tours_monde += 1
+            self.echecs = 0
+            self.log("tour_ok", f"total {self.stats['tours']}")
+            if not self.press_suivant():
+                self.log("pas_de_recois")
+                return
+            self.after_recois()
+        else:
+            self.stats["morts"] += 1
+            self.log("mort", f"total {self.stats['morts']}")
+            self.shot(f"mort{self.stats['morts']}")
+            self.echec("mort")
+
+    def after_recois(self):
+        if self.tours_monde >= self.tours_par_monde:
+            if self.stats["tours"] % 30 < self.tours_par_monde:
+                self.shot(f"xp_{self.stats['tours']}")  # trace de l'XP de temps en temps
+            self.click_until(MAISON[:2], lambda: not self.is_recois(), "maison")
+            self.log("maison", f"{self.tours_monde} tours faits")
+            time.sleep(1.5)
+        else:
+            self.click_until(REJOUER[:2], lambda: not self.is_recois(), "rejouer")
+            self.log("rejouer")
+
+    def wait_resume(self):
+        """Pause prise à la fin d'un cycle (on est sur la liste des mondes) : on ne touche plus à rien."""
+        release_all()
+        self.log("pause_F8", f"après {self.stats['tours']} tours")
+        kernel32.Beep(400, 600)  # long bip grave = le bot est maintenant en pause
+        t = time.time()
+        while self.keys.pause and not self.keys.stop:
+            time.sleep(0.1)
+        self.stats["pause_f8_s"] = self.stats.get("pause_f8_s", 0) + round(time.time() - t)
+        if not self.keys.stop:
+            self.log("reprise_F8")
+
+    def enter_world(self):
+        click(*AMOI_CLIC)
+        if not self.wait_for(lambda: match(CARTE2, 6), 8):
+            self.log("pas_de_carte2")
+            return
+        time.sleep(0.3)  # les vignettes finissent de se placer
+        if not self.click_until(CARTE2[:2], lambda: match(JOUE, 6), "carte2", tries=3, wait=3):
+            self.log("pas_de_joue")
+            return
+        if not self.click_until(JOUE[:2], lambda: not match(JOUE, 6), "joue", tries=3, wait=2):
+            return
+        self.tours_monde = 0
+        self.stats["entrees"] += 1
+        self.log("entree", f"monde n°{self.stats['entrees']}")
+
+    # -- préparation : les deux mondes en tête de « Joués Récemment »
+    def _vignettes(self, y_haut: float) -> list:
+        """Vignettes de la 1re rangée de cartes (zone centrale, réduite) ; chaque carte → liste de décalages."""
+        from PIL import ImageGrab
+        g = GRILLE
+        ecran = ImageGrab.grab(bbox=(0, 0, ECRAN_W, ECRAN_H)).convert("RGB")
+        cartes = []
+        for i in range(g["colonnes"]):
+            x = g["x0"] + g["pas_x"] * i
+            essais = []
+            for dx in (-6, -3, 0, 3, 6):
+                for dy in (-6, -3, 0, 3, 6):
+                    boite = (round(x + (40 + dx) * g["sx"]), round(y_haut + (50 + dy) * g["sy"]),
+                             round(x + (260 + dx) * g["sx"]), round(y_haut + (240 + dy) * g["sy"]))
+                    essais.append(ecran.crop(boite).resize((44, 38)))
+            cartes.append(essais)
+        return cartes
+
+    def _reconnaitre(self, cartes: list) -> list:
+        """Pour chaque carte : index du monde reconnu dans MONDES, ou None."""
+        from PIL import Image, ImageChops, ImageStat
+        refs = [Image.open(m["vignette"]).convert("RGB").resize((44, 38)) for m in MONDES]
+        res = []
+        for essais in cartes:
+            ecarts = [min(sum(ImageStat.Stat(ImageChops.difference(e, r)).mean) / 3 for e in essais) for r in refs]
+            j = min(range(len(refs)), key=lambda k: ecarts[k])
+            res.append(j if ecarts[j] <= GRILLE["seuil"] else None)
+        return res
+
+    def _cliquer_carte(self, i: int, y_haut: float):
+        g = GRILLE
+        click(round(g["x0"] + g["pas_x"] * i + g["larg"] / 2), round(y_haut + g["haut"] / 2))
+
+    def _ouvrir_a_moi(self) -> list:
+        """Onglet À Moi → mondes reconnus sur la 1re rangée de « Joués Récemment »."""
+        click(*AMOI_CLIC)
+        self.wait_for(lambda: match(CARTE2, 6), 8)
+        time.sleep(1.5)  # les vignettes finissent de charger
+        return self._reconnaitre(self._vignettes(GRILLE["y_a_moi"]))
+
+    def rejoindre(self, m: dict) -> bool:
+        """Cherche le monde, entre dedans puis ressort : il passe en 1re place de « Joués Récemment »."""
+        click(*RECHERCHER_CLIC)
+        time.sleep(1.5)
+        if match(EFFACER, 10):  # une ancienne recherche est restée dans le champ
+            click(*EFFACER_CLIC)
+            time.sleep(0.8)
+        click(*CHAMP_CLIC)
+        time.sleep(0.4)
+        taper(m["recherche"])
+        time.sleep(0.4)
+        click(*LOUPE_CLIC)
+        if not self.wait_for(lambda: match(EFFACER, 10), 6):
+            self.log("recherche_echec", m["nom"])
+            return False
+        time.sleep(2.5)  # résultats et vignettes
+        idx = MONDES.index(m)
+        trouves = self._reconnaitre(self._vignettes(GRILLE["y_recherche"]))
+        if idx not in trouves:
+            self.log("monde_introuvable", f"{m['nom']} : pas dans la 1re rangée des résultats")
+            self.shot("recherche_" + m["recherche"].replace(" ", "_"))
+            return False
+        self._cliquer_carte(trouves.index(idx), GRILLE["y_recherche"])
+        if not self.wait_for(lambda: match(JOUE, 6), 6):
+            self.log("pas_de_joue", m["nom"])
+            return False
+        if not self.click_until(JOUE[:2], lambda: not match(JOUE, 6), "joue", tries=3, wait=2):
+            return False
+        if not self.wait_for(lambda: match(FLECHE_FOND, 8) and match(ENGRENAGE, 8), 45):
+            self.log("pas_dans_le_monde", m["nom"])
+            self.shot("entree_" + m["recherche"].replace(" ", "_"))
+            return False
+        time.sleep(2)
+        click(*FLECHE)  # flèche rouge → menu « Et maintenant ?! » → Maison
+        if not self.wait_for(lambda: match(MENU_MAISON, 8) and match(RECOMMENCER, 6), 4):
+            self.log("sortie_echec", m["nom"])
+            return False
+        self.click_until(MENU_MAISON_CLIC, lambda: match(AMOI, 6), "menu_maison", wait=8)
+        self.log("monde_rejoint", m["nom"])
+        time.sleep(1.5)
+        return True
+
+    def preparer_mondes(self) -> bool:
+        """Vérifie que les 2 mondes sont les 2 premiers de « Joués Récemment », sinon les y remet."""
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            self.log("preparation_sautee", "Pillow absent (pip install pillow)")
+            return True
+        for essai in range(3):  # vérifier → corriger → revérifier (2 corrections au plus)
+            tete = self._ouvrir_a_moi()[:2]
+            noms = [MONDES[j]["nom"] if j is not None else "?" for j in tete]
+            if set(tete) == set(range(len(MONDES))):
+                self.log("preparation_ok", " / ".join(noms))
+                return True
+            self.log("preparation", f"en tête : {' / '.join(noms)}")
+            if essai == 2:
+                break
+            # 1er déjà bon → on ajoute seulement l'autre ; sinon les deux (le dernier rejoint passe 1er)
+            if tete[0] is not None:
+                a_faire = [m for k, m in enumerate(MONDES) if k != tete[0]]
+            else:
+                a_faire = list(MONDES)
+            for m in a_faire:
+                if not self.rejoindre(m):
+                    break
+        self.log("preparation_echec", "les mondes ne sont pas en tête de « Joués Récemment »")
+        self.shot("preparation_echec")
+        return False
+
+    # -- boucle
+    def step(self):
+        st = detect()
+        if st != "INCONNU":
+            self.unknown_since = None
+        if st == "POPUP":
+            self.stats["popups"] += 1
+            self.log("popup_ok")
+            click(POPUP[0], POPUP[1]); time.sleep(1.5)
+        elif st == "RECOIS":
+            self.log("recois_trouve")
+            self.after_recois()
+        elif st == "TERMINE":
+            self.log("termine_trouve")
+            if self.press_suivant():
+                self.after_recois()
+        elif st == "MENU":
+            self.log("menu_trouve")
+            click(RECOMMENCER[0], RECOMMENCER[1])
+        elif st == "LISTE":
+            if self.keys.pause:
+                self.wait_resume()
+            elif self.a_preparer:
+                self.a_preparer = False
+                if not self.preparer_mondes():
+                    kernel32.Beep(300, 800)
+                    self.log("arret", "préparation ratée : mieux vaut s'arrêter que farmer les mauvais mondes")
+                    self.keys.stop = True
+                elif self.seulement_preparer:
+                    self.log("arret", "--preparer-seulement : terminé")
+                    self.keys.stop = True
+            else:
+                self.enter_world()
+        elif st in ("COMPTE", "PARCOURS"):
+            self.tour()
+        else:
+            now = time.time()
+            if self.unknown_since is None:
+                self.unknown_since = now
+            elif now - self.unknown_since > 20:
+                self.stats["inconnu_long"] += 1
+                self.log("inconnu_20s", f"popup={hexpx(*POPUP[:2])} amoi={hexpx(*AMOI[:2])} "
+                                        f"fleche={hexpx(*FLECHE_FOND[:2])} engr={hexpx(*ENGRENAGE[:2])}")
+                self.shot(f"inconnu{self.stats['inconnu_long']}")
+                if match(FLECHE_FOND, 8) and match(ENGRENAGE, 8):
+                    self.stats["secours"] += 1
+                    self.restart("secours")
+                elif match(FLECHE_FOND, 8):
+                    # page de menu avec flèche retour rouge (ex. « Créations » d'un joueur) : retour
+                    self.stats["hors_parcours"] += 1
+                    click(*FLECHE)
+                    self.log("fleche_retour")
+                else:
+                    self.stats["hors_parcours"] += 1
+                    click(*VIDE)
+                    self.log("clic_vide")
+                self.unknown_since = time.time()
+            time.sleep(0.05)
+
+    def run(self, minutes: float):
+        self.log("demarrage", f"écran {ECRAN_W}x{ECRAN_H}, {len(MOUVEMENT)} étapes de mouvement, "
+                              f"{self.tours_par_monde} tours/monde")
+        deadline = time.time() + minutes * 60 if minutes else None
+        stop_file = self.folder / "STOP"
+        try:
+            while True:
+                if deadline and time.time() > deadline:
+                    self.log("fin_duree"); break
+                if stop_file.exists():
+                    stop_file.unlink(missing_ok=True)
+                    self.log("fin_fichier_stop"); break
+                if self.keys.stop:
+                    self.log("fin_arret", "F9 ou arrêt demandé"); break
+                title = foreground_title()
+                if title != TITRE:
+                    release_all()
+                    self.log("pause_focus", f"fenêtre active : {title!r}")
+                    t = time.time()
+                    while foreground_title() != TITRE and not stop_file.exists():
+                        time.sleep(1)
+                        if deadline and time.time() > deadline:
+                            break
+                        if self.keys.stop:
+                            break
+                    self.stats["pause_focus_s"] += round(time.time() - t)
+                    continue
+                try:
+                    self.step()
+                except Interruption:
+                    release_all()
+                    continue
+                except Exception as e:  # une erreur ponctuelle ne doit pas arrêter la nuit
+                    release_all()
+                    self.stats["erreurs"] = self.stats.get("erreurs", 0) + 1
+                    self.log("erreur", repr(e)[:300])
+                    time.sleep(1)
+                self.save_stats()
+                self.rotate_log()
+        except KeyboardInterrupt:
+            self.log("fin_ctrl_c")
+        finally:
+            release_all()
+            self.save_stats(force=True)
+            self.events.close()
+
+
+def main():
+    for flux in (sys.stdout, sys.stderr):  # accents et flèches lisibles même redirigés vers un fichier
+        try:
+            flux.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--minutes", type=float, default=0, help="durée max (0 = illimité)")
+    ap.add_argument("--tours", type=int, default=None, help="tours par monde avant d'alterner (défaut : config.json)")
+    ap.add_argument("--config", default=str(CONFIG_DEFAUT), help="fichier de réglages")
+    ap.add_argument("--out", default=None, help="dossier des journaux")
+    ap.add_argument("--sans-preparation", action="store_true",
+                    help="ne pas vérifier / ajouter les deux mondes dans « Joués Récemment » au démarrage")
+    ap.add_argument("--preparer-seulement", action="store_true",
+                    help="seulement mettre les deux mondes en tête de « Joués Récemment », puis s'arrêter")
+    a = ap.parse_args()
+    cfg = appliquer_config(Path(a.config))
+    tours = a.tours or int(cfg.get("reglages", {}).get("tours_par_monde", 3))
+    base = Path(a.out) if a.out else Path(__file__).with_name("runs") / datetime.now().strftime("%Y%m%d_%H%M%S")
+    base.mkdir(parents=True, exist_ok=True)
+    print(f"journaux : {base}", flush=True)
+    bot = Bot(base, tours, preparer=not a.sans_preparation or a.preparer_seulement)
+    bot.seulement_preparer = a.preparer_seulement
+    bot.run(a.minutes)
+
+
+if __name__ == "__main__":
+    main()
