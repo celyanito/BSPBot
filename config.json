@@ -19,6 +19,21 @@
     "x0": 16, "pas_x": 318, "y_a_moi": 307, "y_recherche": 311, "colonnes": 6, "seuil": 25
   },
 
+  "_aide_encouragements": "Encouragements automatiques (bouton Encourage de la fiche d'un joueur = cadeau d'XP). Le jeu impose un délai entre deux encouragements : 2 minutes pour un STAR VIP (« Oups ! … tu peux donner un Encouragement toutes les 2 minutes »), 15 minutes pour un compte non VIP. Le bouton paraît disponible même pendant ce délai : c'est l'attente ci-dessous qui compte. Si le bot essaie trop tôt, le jeu affiche la fenêtre « Oups ! » : le bot la ferme en cliquant à côté (jamais sur ses boutons, dont « Devenir VIP » pour un compte non VIP) et note encouragement_trop_tot. Entre deux séries de tours, le bot ouvre la fiche de l'ami (panneau Amis › recherche) et clique sur Encourage seulement si le bouton est disponible (jamais sur un bouton grisé : le jeu proposerait d'acheter le VIP). attente_apres_envoi_min : minutes à attendre après un envoi avant de revérifier, selon que TON compte est VIP (détecté par le badge VIP de ton avatar) ; 0 = réessayer dès reessai_s. reessai_s : écart minimum entre deux vérifications (≥ 120 conseillé). Mettre actif à false pour désactiver. Le pseudo peut aussi aller dans config.local.json (non partagé), ex. {\"encouragements\": {\"ami\": \"Pseudo\"}}.",
+  "encouragements": {
+    "actif": true,
+    "ami": "",
+    "attente_apres_envoi_min": {"vip": 2, "non_vip": 15},
+    "reessai_s": 120,
+    "badge_vip": "ressources/badge_vip.png",
+    "bouton": {
+      "_aide": "Bouton Encourage de la fiche du joueur. Son centre est en x = centres_x[0] (fiche sans bulle d'activité) ou centres_x[1] (fiche avec la bulle à gauche). Les autres x sont relatifs à ce centre. fond_actif = bleu du bouton disponible ; grisé après l'envoi (nuance variable, semi-transparent).",
+      "centres_x": [1336, 1572], "clic_y": 594,
+      "rayure_dx": 38, "rayure_y": 600, "rayure": "#D11B1B",
+      "fond_dx": -47, "fond_y": 540, "fond_actif": "#379EF7"
+    }
+  },
+
   "_aide_mouvement": "Enchaînement joué à chaque départ, dès que le socle devient rouge foncé. Touches : une lettre (A-Z) ou ESPACE, MAJ, CTRL, HAUT, BAS, GAUCHE, DROITE. Sur un clavier QWERTY, les touches Z/Q/S/D deviennent W/A/S/D.",
   "mouvement": [
     {"appuyer": ["S", "D"]},
@@ -80,6 +95,16 @@
     "sous_menu_choisir_clic": {"x": 1094, "y": 580, "note": "tuile Choisir du sous-menu (après Parcours : mène à la liste des mondes)"},
     "dehors_1_clic":        {"x": 1500, "y": 950, "note": "clic hors des menus en tuiles / panneaux pour les fermer"},
     "dehors_2_clic":        {"x": 1700, "y": 760, "note": "autre clic hors des menus"},
+    "amis_icone_clic":      {"x": 570,  "y": 60,  "note": "icône Amis (barre du haut, visible sur la liste des mondes et la place)"},
+    "amis_recherche_clic":  {"x": 1715, "y": 300, "note": "panneau Amis : onglet loupe (Rechercher un utilisateur)"},
+    "amis_champ_clic":      {"x": 1590, "y": 387, "note": "panneau Amis : champ « Rechercher un utilisateur »"},
+    "amis_loupe_clic":      {"x": 1855, "y": 387, "note": "panneau Amis : loupe de la recherche"},
+    "amis_champ_blanc":     {"x": 1700, "y": 370, "couleur": "#FFFFFF", "note": "panneau Amis : le champ de recherche est affiché (fond blanc)"},
+    "oups_titre_gauche":    {"x": 600,  "y": 260, "couleur": "#FED24B", "note": "fenêtre « Oups ! » (encouragement trop tôt) : bandeau jaune, à gauche"},
+    "oups_titre_droite":    {"x": 1300, "y": 260, "couleur": "#FFDC58", "note": "fenêtre « Oups ! » : bandeau jaune, à droite"},
+    "amis_resultat_vide":   {"x": 1452, "y": 470, "couleur": "#CCE3F4", "note": "1re case de résultat quand elle est VIDE (fond du panneau) ; vérifié aussi 50 px plus bas et 45 px à gauche/droite"},
+    "amis_resultat_clic":   {"x": 1452, "y": 512, "note": "clic sur le 1er résultat → fiche du joueur"},
+    "fiche_fermer_clic":    {"x": 1700, "y": 950, "note": "clic à côté pour fermer la fiche d'un joueur"},
     "onglet_rechercher_clic": {"x": 1375, "y": 170, "note": "clic sur l'onglet Rechercher"},
     "champ_recherche_clic": {"x": 915,  "y": 265, "note": "clic dans le champ « Cherche... »"},
     "bouton_recherche_clic": {"x": 1231, "y": 265, "note": "loupe bleue à droite du champ (champ vide ou en cours de frappe)"},

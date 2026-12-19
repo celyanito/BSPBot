@@ -215,6 +215,16 @@ def etat_fenetre(h) -> tuple[bool, tuple[int, int, int, int], bool]:
     return (rect == (0, 0, ECRAN_W, ECRAN_H) and not titre), rect, titre
 
 
+def effacer_champ(n: int = 40):
+    """Retour arrière n fois (vide un champ texte, quel que soit son contenu)."""
+    for _ in range(n):
+        for up in (0, KEYUP):
+            inp = INPUT(type=1)
+            inp.u.ki = KEYBDINPUT(0x08, user32.MapVirtualKeyW(0x08, 0), up, 0, 0)
+            _send(inp)
+        time.sleep(0.015)
+
+
 def appuyer_echap():
     for up in (0, KEYUP):
         inp = INPUT(type=1)
@@ -233,6 +243,8 @@ def foreground_title() -> str:
 # ---------------------------------------------------------------- écran (réglages dans config.json)
 ECRAN_W, ECRAN_H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)  # écran principal, pixels physiques
 CONFIG_DEFAUT = Path(__file__).with_name("config.json")
+ENC: dict = {}      # encouragements automatiques (vide = désactivé)
+ETAT_ENC = Path(__file__).with_name("etat_encouragements.json")
 NAV: dict = {}      # écrans hors parcours : nom → (signature, clic de sortie), dans l'ordre de priorité
 DEHORS: list = []   # clics « à côté » pour fermer un menu inconnu, essayés à tour de rôle
 
@@ -254,6 +266,14 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     global MONDES, GRILLE, RECHERCHER_CLIC, CHAMP_CLIC, LOUPE_CLIC, EFFACER, EFFACER_CLIC
     global ACCUEIL, ACCUEIL_CLIC
     cfg = json.loads(Path(path).read_text(encoding="utf-8"))
+    # réglages personnels (non partagés sur GitHub) : config.local.json remplace les valeurs de config.json
+    local = Path(path).with_name(Path(path).stem + ".local.json")
+    if local.exists():
+        def fusion(base, ajout):
+            for k, v in ajout.items():
+                base[k] = fusion(base.get(k, {}), v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v
+            return base
+        fusion(cfg, json.loads(local.read_text(encoding="utf-8")))
     ref_w, ref_h = cfg.get("resolution_reference", [1920, 1080])
     sx, sy = ECRAN_W / ref_w, ECRAN_H / ref_h
     pts = cfg["points"]
@@ -282,6 +302,7 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     ACCUEIL, ACCUEIL_CLIC = groupe(("accueil_bataille", "accueil_parcours", "accueil_tresor"), "accueil_parcours_clic")
     NAV.clear()
     NAV["PLACE"] = groupe(("place_joue_icone", "place_joue_icone2", "place_plus_icone"), "place_joue_clic")
+    NAV["OUPS"] = groupe(("oups_titre_gauche", "oups_titre_droite"), "dehors_1_clic")  # « encouragement trop tôt »
     NAV["PANNEAU"] = groupe(("panneau_x_haut", "panneau_x_bas"), "panneau_x_clic")
     NAV["TIROIR"] = groupe(("tiroir_x_fond", "tiroir_barre"), "tiroir_x_clic")
     NAV["SOUS_MENU"] = groupe(("sous_menu2_gauche", "sous_menu2_droite", "sous_menu2_triangle"), "dehors_1_clic")
@@ -289,6 +310,32 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     DEHORS[:] = [clic(n) for n in ("dehors_1_clic", "dehors_2_clic") if n in pts] + [VIDE]
     global CHOISIR_CLIC
     CHOISIR_CLIC = clic("sous_menu_choisir_clic") if "sous_menu_choisir_clic" in pts else None
+
+    # encouragements automatiques à un ami
+    global ENC
+    e = cfg.get("encouragements", {})
+    ENC = {}
+    if e.get("actif") and e.get("ami", "").strip():
+        bt = e["bouton"]
+        coul = lambda h: int(h.lstrip("#"), 16)
+        att = e.get("attente_apres_envoi_min", {})
+        x0, y0, c0 = pt("amis_resultat_vide")
+        ENC = dict(
+            ami=e["ami"].strip(),
+            attente_vip=float(att.get("vip", 0)) * 60, attente_non_vip=float(att.get("non_vip", 0)) * 60,
+            reessai=max(30.0, float(e.get("reessai_s", 120))),
+            badge_vip=str((Path(path).parent / e.get("badge_vip", "ressources/badge_vip.png")).resolve()),
+            badge_boite=(round(8 * sx), round(12 * sy), round(40 * sx), round(34 * sy)),
+            icone=clic("amis_icone_clic"), onglet=clic("amis_recherche_clic"), champ=clic("amis_champ_clic"),
+            champ_blanc=pt("amis_champ_blanc"), loupe=clic("amis_loupe_clic"), resultat=clic("amis_resultat_clic"),
+            resultat_vide=[(x0 + round(dx * sx), y0 + round(dy * sy), c0)
+                           for dx, dy in ((0, 0), (0, 50), (-45, 50), (45, 50))],
+            fermer_fiche=clic("fiche_fermer_clic"),
+            oups=[pt("oups_titre_gauche"), pt("oups_titre_droite")],
+            centres=[round(x * sx) for x in bt["centres_x"]], clic_y=round(bt["clic_y"] * sy),
+            rayure=(round(bt["rayure_dx"] * sx), round(bt["rayure_y"] * sy), coul(bt["rayure"])),
+            fond_actif=(round(bt["fond_dx"] * sx), round(bt["fond_y"] * sy), coul(bt["fond_actif"])),
+        )
     ECHECS_AVANT_SORTIE = int(cfg.get("reglages", {}).get("echecs_avant_sortie", 2))
     TITRE = cfg.get("titre_fenetre", "BlockStarPlanet")
 
@@ -356,6 +403,9 @@ class Bot:
         self.n_dehors = 0
         self.parcours_clique = 0.0  # moment de notre dernier clic sur la tuile Parcours
         self.nav_count = 0
+        self.enc_prochain = 0.0          # pas d'essai d'encouragement avant ce moment
+        self.enc_vip = None              # VIP ou non (badge), noté au premier contrôle
+        self.enc_attente_notee = False
         self.dernier_controle_fenetre = 0.0
         self.folder = folder
         self.shots = folder / "captures"
@@ -540,6 +590,9 @@ class Bot:
         kernel32.Beep(400, 600)  # long bip grave = le bot est maintenant en pause
         t = time.time()
         while self.keys.pause and not self.keys.stop:
+            if (self.folder / "STOP").exists():  # le fichier STOP marche aussi pendant la pause
+                self.keys.stop = True
+                break
             time.sleep(0.1)
         self.stats["pause_f8_s"] = self.stats.get("pause_f8_s", 0) + round(time.time() - t)
         if not self.keys.stop:
@@ -601,6 +654,154 @@ class Bot:
         self.log("plein_ecran_echec", f"toujours {etat_fenetre(h)[1]} après Échap")
         self.shot("plein_ecran_echec")
         return False
+
+    # -- encouragements automatiques
+    def _etat_enc(self) -> dict:
+        """Dernier envoi, gardé entre deux lancements du bot (pour respecter le délai du jeu)."""
+        try:
+            etat = json.loads(ETAT_ENC.read_text(encoding="utf-8"))
+        except Exception:
+            etat = {}
+        return etat if etat.get("ami") == ENC["ami"] else {"ami": ENC["ami"]}
+
+    def est_vip(self) -> bool:
+        """Badge « VIP » sur l'avatar du joueur, en haut à gauche."""
+        try:
+            from PIL import Image, ImageChops, ImageGrab, ImageStat
+            ref = Image.open(ENC["badge_vip"]).convert("RGB")
+            vu = ImageGrab.grab(bbox=ENC["badge_boite"]).convert("RGB").resize(ref.size)
+            return sum(ImageStat.Stat(ImageChops.difference(vu, ref)).mean) / 3 <= 30
+        except Exception as e:
+            self.log("vip_inconnu", repr(e)[:120])
+            return False
+
+    def _attente_apres_envoi(self) -> float:
+        vip = self.est_vip()
+        if vip != self.enc_vip:
+            self.enc_vip = vip
+            a = ENC["attente_vip"] if vip else ENC["attente_non_vip"]
+            self.log("encouragements", f"ami « {ENC['ami']} », compte {'VIP' if vip else 'non VIP'}, "
+                                       f"attente après envoi {a / 60:g} min, vérification toutes les {ENC['reessai']:g} s mini")
+        return ENC["attente_vip"] if vip else ENC["attente_non_vip"]
+
+    def encouragement_du(self) -> bool:
+        """Faut-il aller voir la fiche de l'ami maintenant ? (appelé sur la liste des mondes, entre deux séries)"""
+        if not ENC or time.time() < self.enc_prochain:
+            return False
+        if self.enc_prochain == 0.0:  # premier passage : attente depuis le dernier envoi connu (lancement précédent)
+            pret = self._etat_enc().get("dernier_envoi", 0) + self._attente_apres_envoi()
+            if time.time() < pret:
+                self.enc_prochain = pret
+                return False
+        return True
+
+    @staticmethod
+    def _panneau_ouvert() -> bool:
+        """Panneau Amis / Conversations ouvert (sa croix rouge), même par-dessus la liste des mondes."""
+        sig = NAV["PANNEAU"][0]
+        return bool(sig) and all(match(p, 10) for p in sig)
+
+    @staticmethod
+    def _oups_ouvert() -> bool:
+        """Fenêtre « Oups ! » du jeu : encouragement demandé avant la fin du délai."""
+        return all(match(p, 25) for p in ENC["oups"])
+
+    def _fermer_oups(self):
+        for endroit in DEHORS[:2]:  # à côté de la fenêtre, jamais sur ses boutons (« Devenir VIP »)
+            if not self._oups_ouvert():
+                return
+            click(*endroit)
+            self.wait_for(lambda: not self._oups_ouvert(), 2.5)
+
+    def _bouton_encourage(self):
+        """Centre x du bouton Encourage sur la fiche ouverte, ou None."""
+        dx, y, rgb = ENC["rayure"]
+        for cx in ENC["centres"]:
+            if match((cx + dx, y, rgb), 30):
+                return cx
+        return None
+
+    def encourager(self):
+        """Panneau Amis › recherche › fiche de l'ami › Encourage (seulement s'il est disponible), puis tout refermer."""
+        ami = ENC["ami"]
+        resultat = "echec"
+        try:
+            click(*ENC["icone"])
+            if not self.wait_for(self._panneau_ouvert, 5):
+                self.log("encouragement_echec", "panneau Amis pas ouvert")
+                return
+            time.sleep(0.8)  # le panneau finit de glisser
+            click(*ENC["onglet"])
+            if not self.wait_for(lambda: match(ENC["champ_blanc"], 12), 3):
+                self.log("encouragement_echec", "onglet de recherche d'utilisateur pas affiché")
+                self.shot("amis_sans_recherche")
+                return
+            click(*ENC["champ"]); time.sleep(0.3)
+            effacer_champ()
+            taper(ami); time.sleep(0.3)
+            click(*ENC["loupe"])
+            if not self.wait_for(lambda: not all(match(p, 10) for p in ENC["resultat_vide"]), 6):
+                self.log("encouragement_echec", f"« {ami} » introuvable")
+                self.shot("ami_introuvable")
+                return
+            time.sleep(1.0)
+            click(*ENC["resultat"])
+            if not self.wait_for(lambda: self._bouton_encourage() is not None, 6):
+                self.log("encouragement_echec", "fiche du joueur sans bouton Encourage")
+                self.shot("fiche_sans_encourage")
+                return
+            time.sleep(0.5)
+            cx = self._bouton_encourage()
+            dx, y, rgb = ENC["fond_actif"]
+            if not match((cx + dx, y, rgb), 12):
+                resultat = "indisponible"  # grisé : surtout ne pas cliquer (fenêtre « devenir VIP »)
+                if not self.enc_attente_notee:
+                    self.log("encouragement_indisponible", "bouton grisé, on revérifiera")
+                    self.enc_attente_notee = True
+                return
+            self.enc_attente_notee = False
+            click(cx, ENC["clic_y"])
+            # envoyé = le bouton est toujours là mais n'est plus bleu vif (grisé semi-transparent : nuance variable)
+            grise = lambda: self._bouton_encourage() == cx and not match((cx + dx, y, rgb), 30)
+            # 8 s : l'animation d'étoiles de l'encouragement cache le bouton pendant quelques secondes
+            self.wait_for(lambda: grise() or self._oups_ouvert(), 8)
+            if self._oups_ouvert():
+                resultat = "trop_tot"
+                etat = self._etat_enc()
+                depuis = f", {(time.time() - etat['dernier_envoi']) / 60:.1f} min après le dernier envoi" if etat.get("dernier_envoi") else ""
+                self.log("encouragement_trop_tot", f"fenêtre « Oups ! » du jeu{depuis}")
+                self.shot("encouragement_trop_tot")
+                self._fermer_oups()
+            elif grise():
+                etat = self._etat_enc()
+                resultat = "envoye"
+                etat["dernier_envoi"] = time.time()
+                etat["envoyes"] = etat.get("envoyes", 0) + 1
+                ETAT_ENC.write_text(json.dumps(etat, ensure_ascii=False), encoding="utf-8")
+                self.stats["encouragements"] = self.stats.get("encouragements", 0) + 1
+                self.log("encouragement_envoye", f"à {ami} ({self.stats['encouragements']} cette session)")
+            else:
+                self.log("encouragement_echec", "le bouton n'a pas réagi au clic")
+                self.shot("encourage_sans_effet")
+        finally:
+            # fermeture : fiche (clic à côté) puis panneau (croix) ; la navigation rattrape le reste
+            time.sleep(2.5)  # laisse finir l'animation des confettis : un clic pendant celle-ci est ignoré
+            self._fermer_oups()
+            for endroit in (ENC["fermer_fiche"], *DEHORS[:2], ENC["fermer_fiche"]):  # endroits vérifiés en jeu
+                if self._bouton_encourage() is None:
+                    break
+                click(*endroit)
+                self.wait_for(lambda: self._bouton_encourage() is None, 2.5)
+            if self.wait_for(self._panneau_ouvert, 1.5):
+                click(*NAV["PANNEAU"][1])
+                self.wait_for(lambda: not self._panneau_ouvert(), 2.5)
+            if resultat == "envoye":
+                attente = max(ENC["reessai"], self._attente_apres_envoi() + 5)  # 5 s de marge sur le délai du jeu
+            elif resultat in ("indisponible", "trop_tot"):
+                attente = ENC["reessai"]
+            else:  # échec : on laisse plus de temps avant de réessayer
+                attente = max(ENC["reessai"], 600)
+            self.enc_prochain = time.time() + attente
 
     # -- préparation : les deux mondes en tête de « Joués Récemment »
     def _vignettes(self, y_haut: float) -> list:
@@ -756,6 +957,9 @@ class Bot:
         elif st == "LISTE":
             if self.keys.pause:
                 self.wait_resume()
+            elif self._panneau_ouvert():  # panneau Amis resté ouvert par-dessus la liste
+                self.log("navigation", "panneau sur la liste")
+                click(*NAV["PANNEAU"][1]); time.sleep(1.2)
             elif self.a_preparer:
                 self.a_preparer = False
                 if not self.preparer_mondes():
@@ -765,6 +969,8 @@ class Bot:
                 elif self.seulement_preparer:
                     self.log("arret", "--preparer-seulement : terminé")
                     self.keys.stop = True
+            elif self.encouragement_du():
+                self.encourager()  # entre deux séries de tours, sur la liste des mondes
             else:
                 self.enter_world()
         elif st in ("COMPTE", "PARCOURS"):

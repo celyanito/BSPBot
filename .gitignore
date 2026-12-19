@@ -6,3 +6,5 @@ calibrage.txt
 STOP
 __pycache__/
 *.pyc
+etat_encouragements.json
+config.local.json

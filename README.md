@@ -55,6 +55,25 @@ Où que le jeu se trouve, le bot revient tout seul au farm :
 
 Il ne clique jamais dans les boutiques, ni sur « Rapide », ni sur les croix des quêtes (elles les abandonnent), ni sur « Se déconnecter ». S'il enchaîne plus de 25 actions de navigation sans retrouver la liste des mondes, il s'arrête avec un long bip grave et une capture, plutôt que de tourner en rond.
 
+### Encouragements automatiques
+
+Le bot peut **encourager un ami** tout seul (bouton *Encourage* de sa fiche, qui lui offre de l'XP). Entre deux séries de tours, il ouvre le panneau **Amis** › **recherche d'utilisateur**, tape le pseudo, ouvre la fiche et clique sur *Encourage* **seulement si le bouton est disponible**. Il referme ensuite tout et reprend le farm (environ 10 secondes).
+
+Le jeu impose un délai entre deux encouragements : **2 minutes pour un compte STAR VIP, 15 minutes sinon**. Le bouton paraît disponible même pendant ce délai, c'est donc l'horloge du bot qui décide. S'il essaie trop tôt, le jeu affiche une fenêtre « Oups ! », que le bot ferme en cliquant à côté. Le bot reconnaît ton compte VIP grâce au badge sur ton avatar, en haut à gauche. Il ne clique jamais sur un bouton grisé : le jeu ouvrirait alors une fenêtre qui propose d'acheter le VIP.
+
+Réglages dans `config.json`, section `"encouragements"` :
+
+| Réglage | Rôle |
+|---|---|
+| `"actif"` | `true` / `false` pour activer ou couper la fonction |
+| `"ami"` | pseudo exact de l'ami, majuscules et espaces compris (vide = fonction coupée) |
+| `"attente_apres_envoi_min"` | minutes d'attente après un envoi : `"vip"` (2) pour un compte VIP, `"non_vip"` (15) sinon |
+| `"reessai_s"` | écart minimum entre deux vérifications, en secondes (120 par défaut) |
+
+Tu peux mettre tes réglages personnels, comme le pseudo, dans un fichier **`config.local.json`** à côté de `config.json`, par exemple `{"encouragements": {"ami": "Pseudo"}}`. Ses valeurs remplacent celles de `config.json` et il n'est pas partagé sur GitHub.
+
+Si le jeu change ces délais, le journal note `encouragement_trop_tot` (avec une capture de la fenêtre « Oups ! »). L'heure du dernier envoi est gardée dans `etat_encouragements.json`, donc le délai est respecté même si tu relances le bot.
+
 Le jeu consomme de plus en plus de mémoire avec le temps, et le bot ralentit. Redémarre le jeu toutes les quelques heures.
 
 Options en ligne de commande : `python bsp_bot.py --minutes 120` (durée max), `--tours 3`, `--config autre.json`, `--out dossier`, `--preparer-seulement`, `--sans-preparation`.
@@ -88,8 +107,9 @@ Suivi en direct dans un autre terminal : `python watch.py` (ajoute `nuit` pour n
 | Fichier | Rôle |
 |---|---|
 | `bsp_bot.py` | le bot |
-| `config.json` | points de l'écran, couleurs, mouvement, les deux mondes |
+| `config.json` | points de l'écran, couleurs, mouvement, les deux mondes, encouragements |
 | `mondes/` | vignettes de référence des deux mondes |
+| `ressources/badge_vip.png` | badge VIP de référence (détection du compte VIP) |
 | `calibrer.py` | relever et vérifier les points |
 | `lancer.bat` | lancement en un double-clic |
 | `watch.py` | suivi en direct d'une session |
