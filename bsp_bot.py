@@ -406,6 +406,7 @@ class Bot:
         self.enc_prochain = 0.0          # pas d'essai d'encouragement avant ce moment
         self.enc_vip = None              # VIP ou non (badge), noté au premier contrôle
         self.enc_attente_notee = False
+        self.enc_trop_tot = 0            # « Oups ! » d'affilée : on espace les essais
         self.dernier_controle_fenetre = 0.0
         self.folder = folder
         self.shots = folder / "captures"
@@ -796,8 +797,12 @@ class Bot:
                 click(*NAV["PANNEAU"][1])
                 self.wait_for(lambda: not self._panneau_ouvert(), 2.5)
             if resultat == "envoye":
+                self.enc_trop_tot = 0
                 attente = max(ENC["reessai"], self._attente_apres_envoi() + 5)  # 5 s de marge sur le délai du jeu
-            elif resultat in ("indisponible", "trop_tot"):
+            elif resultat == "trop_tot":  # 2, 4, 8 min… jusqu'au délai du compte : pas une fenêtre « Oups ! » à chaque série
+                attente = min(ENC["reessai"] * 2 ** self.enc_trop_tot, max(ENC["reessai"], self._attente_apres_envoi()))
+                self.enc_trop_tot += 1
+            elif resultat == "indisponible":
                 attente = ENC["reessai"]
             else:  # échec : on laisse plus de temps avant de réessayer
                 attente = max(ENC["reessai"], 600)
