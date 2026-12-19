@@ -24,7 +24,7 @@ Clique sur **Code → Download ZIP** en haut de cette page, puis décompresse le
 ## 3. Préparer le jeu
 
 1. Mets le jeu en **plein écran** sur l'écran principal. Pendant que le bot tourne, n'appuie jamais sur Échap (ça quitte le plein écran).
-2. Ouvre la liste des mondes.
+2. Laisse le jeu sur l'écran d'accueil ou sur la liste des mondes : depuis l'accueil, le bot clique tout seul sur **Parcours**.
 
 Tu n'as pas besoin de chercher les deux mondes toi-même. Au démarrage, le bot regarde les deux premières cartes de **« Joués Récemment »** (onglet **À Moi**) et reconnaît les mondes à leur vignette. S'il en manque un ou deux, il les cherche dans l'onglet **Rechercher**, entre dedans puis ressort, pour qu'ils apparaissent en tête de la liste. Ensuite, il entre toujours dans la 2e carte de cette liste, ce qui le fait alterner tout seul entre les deux mondes.
 

@@ -222,6 +222,7 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     global SUIVANT_PANNEAU_CLIC, REJOUER, MAISON, FLECHE, FLECHE_FOND, ENGRENAGE, RECOMMENCER
     global MENU_FOND, MENU_MAISON, MENU_MAISON_CLIC, VIDE, ECHECS_AVANT_SORTIE, TITRE, MOUVEMENT
     global MONDES, GRILLE, RECHERCHER_CLIC, CHAMP_CLIC, LOUPE_CLIC, EFFACER, EFFACER_CLIC
+    global ACCUEIL, ACCUEIL_CLIC
     cfg = json.loads(Path(path).read_text(encoding="utf-8"))
     ref_w, ref_h = cfg.get("resolution_reference", [1920, 1080])
     sx, sy = ECRAN_W / ref_w, ECRAN_H / ref_h
@@ -243,6 +244,12 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     FLECHE, FLECHE_FOND, ENGRENAGE = clic("fleche_clic"), pt("fleche_fond"), pt("engrenage")
     RECOMMENCER, MENU_FOND, MENU_MAISON = pt("recommencer"), pt("menu_fond"), pt("menu_maison")
     MENU_MAISON_CLIC, VIDE = clic("menu_maison_clic"), clic("vide_clic")
+    # écran d'accueil du jeu (Bataille / Tchat / Parcours / Trésor) : facultatif
+    noms_accueil = ("accueil_bataille", "accueil_parcours", "accueil_tresor")
+    if all(n in pts for n in noms_accueil) and "accueil_parcours_clic" in pts:
+        ACCUEIL, ACCUEIL_CLIC = [pt(n) for n in noms_accueil], clic("accueil_parcours_clic")
+    else:
+        ACCUEIL, ACCUEIL_CLIC = [], None
     ECHECS_AVANT_SORTIE = int(cfg.get("reglages", {}).get("echecs_avant_sortie", 2))
     TITRE = cfg.get("titre_fenetre", "BlockStarPlanet")
 
@@ -290,6 +297,8 @@ def detect() -> str:
         if match(PARTEZ, 3) or match(MARQUES, 3):
             return "COMPTE"
         return "PARCOURS"
+    if ACCUEIL and all(match(p, 10) for p in ACCUEIL):
+        return "ACCUEIL"
     return "INCONNU"
 
 
@@ -538,8 +547,15 @@ class Bot:
         """Onglet À Moi → mondes reconnus sur la 1re rangée de « Joués Récemment »."""
         click(*AMOI_CLIC)
         self.wait_for(lambda: match(CARTE2, 6), 8)
-        time.sleep(1.5)  # les vignettes finissent de charger
-        return self._reconnaitre(self._vignettes(GRILLE["y_a_moi"]))
+        time.sleep(1.5)
+        # à la 1re ouverture (après l'accueil), les vignettes mettent quelques secondes à charger :
+        # on réessaie avant de conclure qu'un monde manque
+        for _ in range(6):
+            res = self._reconnaitre(self._vignettes(GRILLE["y_a_moi"]))
+            if set(res[:2]) == set(range(len(MONDES))):
+                break
+            time.sleep(1)
+        return res
 
     def rejoindre(self, m: dict) -> bool:
         """Cherche le monde, entre dedans puis ressort : il passe en 1re place de « Joués Récemment »."""
@@ -558,7 +574,11 @@ class Bot:
             return False
         time.sleep(2.5)  # résultats et vignettes
         idx = MONDES.index(m)
-        trouves = self._reconnaitre(self._vignettes(GRILLE["y_recherche"]))
+        for _ in range(5):  # vignettes parfois lentes à charger
+            trouves = self._reconnaitre(self._vignettes(GRILLE["y_recherche"]))
+            if idx in trouves:
+                break
+            time.sleep(1)
         if idx not in trouves:
             self.log("monde_introuvable", f"{m['nom']} : pas dans la 1re rangée des résultats")
             self.shot("recherche_" + m["recherche"].replace(" ", "_"))
@@ -646,6 +666,9 @@ class Bot:
                 self.enter_world()
         elif st in ("COMPTE", "PARCOURS"):
             self.tour()
+        elif st == "ACCUEIL":
+            self.log("accueil", "clic sur Parcours")
+            self.click_until(ACCUEIL_CLIC, lambda: detect() != "ACCUEIL", "parcours_accueil", tries=3, wait=4)
         else:
             now = time.time()
             if self.unknown_since is None:
