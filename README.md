@@ -59,7 +59,7 @@ Il ne clique jamais dans les boutiques, ni sur « Rapide », ni sur les croix de
 
 Le bot peut **encourager un ami** tout seul (bouton *Encourage* de sa fiche, qui lui offre de l'XP). Entre deux séries de tours, il ouvre le panneau **Amis** › **recherche d'utilisateur**, tape le pseudo, ouvre la fiche et clique sur *Encourage* **seulement si le bouton est disponible**. Il referme ensuite tout et reprend le farm (environ 10 secondes).
 
-Le jeu impose un délai entre deux encouragements : **2 minutes pour un compte STAR VIP, 15 minutes sinon**. Le bouton paraît disponible même pendant ce délai, c'est donc l'horloge du bot qui décide. S'il essaie trop tôt, le jeu affiche une fenêtre « Oups ! » (« Devenez VIP » pour un compte non VIP, avec un gros bouton **« Achat VIP ! »**) : le bot la ferme en cliquant **à côté**, jamais sur ses boutons, et espace ses essais suivants (2, 4, 8 minutes… jusqu'au délai du compte). Le bot reconnaît ton compte VIP grâce au badge sur ton avatar, en haut à gauche. Il ne clique jamais sur un bouton grisé : le jeu ouvrirait alors une fenêtre qui propose d'acheter le VIP.
+Le jeu impose un délai entre deux encouragements : **2 minutes pour un compte STAR VIP, 1 heure sinon**. Le bouton paraît disponible même pendant ce délai, c'est donc l'horloge du bot qui décide. S'il essaie trop tôt, le jeu affiche une fenêtre « Oups ! » (« Devenez VIP » pour un compte non VIP, avec un gros bouton **« Achat VIP ! »**) : le bot la ferme en cliquant **à côté**, jamais sur ses boutons, et espace ses essais suivants (2, 4, 8 minutes… jusqu'au délai du compte). Le bot reconnaît ton compte VIP grâce au badge sur ton avatar, en haut à gauche. Il ne clique jamais sur un bouton grisé : le jeu ouvrirait alors une fenêtre qui propose d'acheter le VIP.
 
 Réglages dans `config.json`, section `"encouragements"` :
 
@@ -67,7 +67,7 @@ Réglages dans `config.json`, section `"encouragements"` :
 |---|---|
 | `"actif"` | `true` / `false` pour activer ou couper la fonction |
 | `"ami"` | pseudo exact de l'ami, majuscules et espaces compris (vide = fonction coupée) |
-| `"attente_apres_envoi_min"` | minutes d'attente après un envoi : `"vip"` (2) pour un compte VIP, `"non_vip"` (15) sinon |
+| `"attente_apres_envoi_min"` | minutes d'attente après un envoi : `"vip"` (2) pour un compte VIP, `"non_vip"` (60) sinon |
 | `"reessai_s"` | écart minimum entre deux vérifications, en secondes (120 par défaut) |
 
 Tu peux mettre tes réglages personnels, comme le pseudo, dans un fichier **`config.local.json`** à côté de `config.json`, par exemple `{"encouragements": {"ami": "Pseudo"}}`. Ses valeurs remplacent celles de `config.json` et il n'est pas partagé sur GitHub.
