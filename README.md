@@ -43,6 +43,18 @@ Double-clique sur **`lancer.bat`** et accepte la demande « administrateur ». E
 | **F8** à nouveau | reprise (bip aigu) |
 | **F9** maintenue | arrêt immédiat (deux bips) |
 
+### Retour automatique au parcours
+
+Où que le jeu se trouve, le bot revient tout seul au farm :
+
+- **pas en plein écran** : il clique sur la barre de titre de la fenêtre et appuie sur Échap (seulement dans ce cas) ;
+- **place 3D** → icône **Joue** → tuile **Parcours** → **Choisir** → liste des mondes ;
+- **panneaux Conversations / Amis**, **tiroir du sac à dos** : il clique sur leur croix ;
+- **sous-menus Rapide / Choisir** ouverts par erreur (Bataille, Tchat, Trésor), **menus en tuiles** (Construire, Acheter, Explorer, Moi, Plus), **Quêtes**, **Nouveautés**, fiches de joueur ou de monde : il clique à côté pour les fermer ;
+- **pages avec une flèche rouge** en haut à gauche (boutique Promo…) : il clique sur la flèche.
+
+Il ne clique jamais dans les boutiques, ni sur « Rapide », ni sur les croix des quêtes (elles les abandonnent), ni sur « Se déconnecter ». S'il enchaîne plus de 25 actions de navigation sans retrouver la liste des mondes, il s'arrête avec un long bip grave et une capture, plutôt que de tourner en rond.
+
 Le jeu consomme de plus en plus de mémoire avec le temps, et le bot ralentit. Redémarre le jeu toutes les quelques heures.
 
 Options en ligne de commande : `python bsp_bot.py --minutes 120` (durée max), `--tours 3`, `--config autre.json`, `--out dossier`, `--preparer-seulement`, `--sans-preparation`.

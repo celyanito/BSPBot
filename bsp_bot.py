@@ -195,6 +195,34 @@ def precise_sleep(seconds: float):
         pass
 
 
+VK_ECHAP = 0x1B
+user32.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
+user32.GetWindowLongW.argtypes = [wt.HWND, ctypes.c_int]
+user32.GetWindowLongW.restype = ctypes.c_long
+user32.SetWindowPos.argtypes = [wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT]
+
+
+def fenetre_jeu():
+    return user32.FindWindowW(None, TITRE)
+
+
+def etat_fenetre(h) -> tuple[bool, tuple[int, int, int, int], bool]:
+    """(plein écran sur l'écran principal ?, rectangle, barre de titre ?)"""
+    r = wt.RECT()
+    user32.GetWindowRect(h, ctypes.byref(r))
+    rect = (r.left, r.top, r.right, r.bottom)
+    titre = (user32.GetWindowLongW(h, -16) & 0x00C00000) == 0x00C00000  # WS_CAPTION
+    return (rect == (0, 0, ECRAN_W, ECRAN_H) and not titre), rect, titre
+
+
+def appuyer_echap():
+    for up in (0, KEYUP):
+        inp = INPUT(type=1)
+        inp.u.ki = KEYBDINPUT(VK_ECHAP, user32.MapVirtualKeyW(VK_ECHAP, 0), up, 0, 0)
+        _send(inp)
+        time.sleep(0.05)
+
+
 def foreground_title() -> str:
     h = user32.GetForegroundWindow()
     buf = ctypes.create_unicode_buffer(256)
@@ -205,6 +233,8 @@ def foreground_title() -> str:
 # ---------------------------------------------------------------- écran (réglages dans config.json)
 ECRAN_W, ECRAN_H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)  # écran principal, pixels physiques
 CONFIG_DEFAUT = Path(__file__).with_name("config.json")
+NAV: dict = {}      # écrans hors parcours : nom → (signature, clic de sortie), dans l'ordre de priorité
+DEHORS: list = []   # clics « à côté » pour fermer un menu inconnu, essayés à tour de rôle
 
 
 def code_touche(nom: str) -> int:
@@ -244,12 +274,21 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     FLECHE, FLECHE_FOND, ENGRENAGE = clic("fleche_clic"), pt("fleche_fond"), pt("engrenage")
     RECOMMENCER, MENU_FOND, MENU_MAISON = pt("recommencer"), pt("menu_fond"), pt("menu_maison")
     MENU_MAISON_CLIC, VIDE = clic("menu_maison_clic"), clic("vide_clic")
-    # écran d'accueil du jeu (Bataille / Tchat / Parcours / Trésor) : facultatif
-    noms_accueil = ("accueil_bataille", "accueil_parcours", "accueil_tresor")
-    if all(n in pts for n in noms_accueil) and "accueil_parcours_clic" in pts:
-        ACCUEIL, ACCUEIL_CLIC = [pt(n) for n in noms_accueil], clic("accueil_parcours_clic")
-    else:
-        ACCUEIL, ACCUEIL_CLIC = [], None
+    # navigation hors du parcours (facultatif : chaque écran n'est géré que si ses points existent)
+    def groupe(signature, clic_nom):
+        if all(n in pts for n in signature) and clic_nom in pts:
+            return [pt(n) for n in signature], clic(clic_nom)
+        return [], None
+    ACCUEIL, ACCUEIL_CLIC = groupe(("accueil_bataille", "accueil_parcours", "accueil_tresor"), "accueil_parcours_clic")
+    NAV.clear()
+    NAV["PLACE"] = groupe(("place_joue_icone", "place_joue_icone2", "place_plus_icone"), "place_joue_clic")
+    NAV["PANNEAU"] = groupe(("panneau_x_haut", "panneau_x_bas"), "panneau_x_clic")
+    NAV["TIROIR"] = groupe(("tiroir_x_fond", "tiroir_barre"), "tiroir_x_clic")
+    NAV["SOUS_MENU"] = groupe(("sous_menu2_gauche", "sous_menu2_droite", "sous_menu2_triangle"), "dehors_1_clic")
+    NAV["SOUS_MENU1"] = groupe(("sous_menu1_gauche", "sous_menu1_droite", "sous_menu1_triangle"), "dehors_1_clic")
+    DEHORS[:] = [clic(n) for n in ("dehors_1_clic", "dehors_2_clic") if n in pts] + [VIDE]
+    global CHOISIR_CLIC
+    CHOISIR_CLIC = clic("sous_menu_choisir_clic") if "sous_menu_choisir_clic" in pts else None
     ECHECS_AVANT_SORTIE = int(cfg.get("reglages", {}).get("echecs_avant_sortie", 2))
     TITRE = cfg.get("titre_fenetre", "BlockStarPlanet")
 
@@ -299,6 +338,12 @@ def detect() -> str:
         return "PARCOURS"
     if ACCUEIL and all(match(p, 10) for p in ACCUEIL):
         return "ACCUEIL"
+    for nom, (sig, _) in NAV.items():  # PANNEAU et TIROIR avant PLACE : ils s'ouvrent par-dessus la place
+        if nom != "PLACE" and sig and all(match(p, 10) for p in sig):
+            return nom
+    sig = NAV.get("PLACE", ([], None))[0]
+    if sig and all(match(p, 10) for p in sig):
+        return "PLACE"
     return "INCONNU"
 
 
@@ -307,6 +352,11 @@ class Bot:
     def __init__(self, folder: Path, tours_par_monde: int, preparer: bool = True):
         self.a_preparer = preparer and bool(MONDES)
         self.seulement_preparer = False
+        self.dernier_essai_plein_ecran = 0.0
+        self.n_dehors = 0
+        self.parcours_clique = 0.0  # moment de notre dernier clic sur la tuile Parcours
+        self.nav_count = 0
+        self.dernier_controle_fenetre = 0.0
         self.folder = folder
         self.shots = folder / "captures"
         self.shots.mkdir(parents=True, exist_ok=True)
@@ -510,6 +560,48 @@ class Bot:
         self.stats["entrees"] += 1
         self.log("entree", f"monde n°{self.stats['entrees']}")
 
+    # -- plein écran
+    def assurer_plein_ecran(self, prendre_focus: bool) -> bool:
+        """Remet le jeu en plein écran sur l'écran principal (Échap bascule plein écran / fenêtre).
+        N'appuie sur Échap que si le jeu n'est PAS en plein écran. prendre_focus : cliquer sur la
+        barre de titre même si le jeu n'est pas la fenêtre active (seulement au démarrage)."""
+        h = fenetre_jeu()
+        if not h:
+            return False
+        plein, rect, titre = etat_fenetre(h)
+        if plein:
+            return True
+        if time.time() - self.dernier_essai_plein_ecran < 60:  # pas de bascule en boucle
+            return False
+        if not prendre_focus and foreground_title() != TITRE:
+            return False
+        self.dernier_essai_plein_ecran = time.time()
+        self.log("pas_plein_ecran", f"fenêtre {rect}, barre de titre={titre}")
+        release_all()
+        l, t, r, b = rect
+        if r <= 0 or b <= 0 or l >= ECRAN_W or t >= ECRAN_H or l < -8 or t < -8:
+            # fenêtre (en partie) hors de l'écran principal : on la ramène dessus
+            user32.SetWindowPos(h, None, 40, 40, 0, 0, 0x0001 | 0x0004)  # SWP_NOSIZE | SWP_NOZORDER
+            time.sleep(0.5)
+            plein, rect, titre = etat_fenetre(h)
+            l, t, r, b = rect
+        if titre:
+            click((l + r) // 2, t + 12)  # barre de titre : donne le focus sans cliquer dans le jeu
+        else:
+            user32.SetForegroundWindow(h)
+        time.sleep(0.6)
+        if foreground_title() != TITRE:
+            self.log("plein_ecran_echec", "impossible de mettre le jeu au premier plan")
+            return False
+        appuyer_echap()
+        if self.wait_for(lambda: etat_fenetre(h)[0], 5):
+            self.log("plein_ecran_ok")
+            time.sleep(1.5)  # le jeu se réaffiche
+            return True
+        self.log("plein_ecran_echec", f"toujours {etat_fenetre(h)[1]} après Échap")
+        self.shot("plein_ecran_echec")
+        return False
+
     # -- préparation : les deux mondes en tête de « Joués Récemment »
     def _vignettes(self, y_haut: float) -> list:
         """Vignettes de la 1re rangée de cartes (zone centrale, réduite) ; chaque carte → liste de décalages."""
@@ -636,6 +728,17 @@ class Bot:
         st = detect()
         if st != "INCONNU":
             self.unknown_since = None
+        # garde-fou : trop de navigation sans revoir la liste des mondes ni un parcours = boucle
+        if st in ("LISTE", "COMPTE", "PARCOURS", "TERMINE", "RECOIS", "MENU"):
+            self.nav_count = 0
+        elif st == "ACCUEIL" or st in NAV:
+            self.nav_count += 1
+            if self.nav_count > 25:
+                self.log("navigation_bloquee", f"25 actions sans retrouver la liste (écran {st})")
+                self.shot("navigation_bloquee")
+                kernel32.Beep(300, 800)
+                self.keys.stop = True
+                return
         if st == "POPUP":
             self.stats["popups"] += 1
             self.log("popup_ok")
@@ -668,14 +771,25 @@ class Bot:
             self.tour()
         elif st == "ACCUEIL":
             self.log("accueil", "clic sur Parcours")
+            self.parcours_clique = time.time()
             self.click_until(ACCUEIL_CLIC, lambda: detect() != "ACCUEIL", "parcours_accueil", tries=3, wait=4)
+        elif st == "SOUS_MENU" and CHOISIR_CLIC and time.time() - self.parcours_clique < 6:
+            # sous-menu Rapide / Choisir ouvert par NOTRE clic sur Parcours : Choisir → liste des mondes
+            self.parcours_clique = 0.0
+            self.log("navigation", "parcours : Choisir")
+            self.click_until(CHOISIR_CLIC, lambda: detect() != "SOUS_MENU", "choisir", tries=3, wait=4)
+        elif st in NAV:
+            # place 3D → Joue ; panneau / tiroir → croix ; sous-menu Rapide/Choisir → clic à côté
+            self.stats["hors_parcours"] += 1
+            self.log("navigation", st.lower())
+            self.click_until(NAV[st][1], lambda: detect() != st, st.lower(), tries=3, wait=3)
         else:
             now = time.time()
             if self.unknown_since is None:
                 self.unknown_since = now
-            elif now - self.unknown_since > 20:
+            elif now - self.unknown_since > 12:  # laisse le temps aux chargements
                 self.stats["inconnu_long"] += 1
-                self.log("inconnu_20s", f"popup={hexpx(*POPUP[:2])} amoi={hexpx(*AMOI[:2])} "
+                self.log("inconnu_long", f"popup={hexpx(*POPUP[:2])} amoi={hexpx(*AMOI[:2])} "
                                         f"fleche={hexpx(*FLECHE_FOND[:2])} engr={hexpx(*ENGRENAGE[:2])}")
                 self.shot(f"inconnu{self.stats['inconnu_long']}")
                 if match(FLECHE_FOND, 8) and match(ENGRENAGE, 8):
@@ -687,9 +801,12 @@ class Bot:
                     click(*FLECHE)
                     self.log("fleche_retour")
                 else:
+                    # menu en tuiles, fenêtre, fiche… : on clique à côté, à un endroit différent à chaque fois
                     self.stats["hors_parcours"] += 1
-                    click(*VIDE)
-                    self.log("clic_vide")
+                    xy = DEHORS[self.n_dehors % len(DEHORS)] if DEHORS else VIDE
+                    self.n_dehors += 1
+                    click(*xy)
+                    self.log("clic_dehors", f"{xy}")
                 self.unknown_since = time.time()
             time.sleep(0.05)
 
@@ -698,8 +815,12 @@ class Bot:
                               f"{self.tours_par_monde} tours/monde")
         deadline = time.time() + minutes * 60 if minutes else None
         stop_file = self.folder / "STOP"
+        self.assurer_plein_ecran(prendre_focus=True)  # au démarrage : on prépare la fenêtre du jeu
         try:
             while True:
+                if time.time() - self.dernier_controle_fenetre > 2:
+                    self.dernier_controle_fenetre = time.time()
+                    self.assurer_plein_ecran(prendre_focus=False)
                 if deadline and time.time() > deadline:
                     self.log("fin_duree"); break
                 if stop_file.exists():

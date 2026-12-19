@@ -5,7 +5,7 @@ from pathlib import Path
 RUNS = Path(__file__).with_name("runs")
 PERIOD = int(sys.argv[1]) if len(sys.argv) > 1 else 120
 NORMAL = {"tour_ok", "rejouer", "maison", "entree", "demarrage", "recois_trouve", "termine_trouve",
-          "pas_de_socle", "popup_ok", "clic_repete", "preparation", "preparation_ok", "monde_rejoint", "accueil"}
+          "pas_de_socle", "popup_ok", "clic_repete", "preparation", "preparation_ok", "monde_rejoint", "accueil", "navigation", "plein_ecran_ok"}
 if "nuit" in sys.argv:  # mode économe : les morts reprises toutes seules ne sont pas des alertes
     NORMAL |= {"mort", "recommencer", "fin_duree", "capture_err", "menu_trouve", "sortie_maison"}
 
