@@ -796,15 +796,21 @@ class Bot:
             self.wait_for(lambda: grise() or self._oups_ouvert(), 20)
             # bouton bleu cliqué sans « Oups ! » = envoyé, même si le bouton n'a pas l'air grisé : les étoiles
             # le recouvrent parfois encore (et leur bleu clair ressemble au bouton actif, vu le 20/12 à 14:23)
-            etoiles = not self._oups_ouvert() and not grise()
-            if self._oups_ouvert():
+            # lu UNE seule fois : relire grise() plus bas pouvait donner l'inverse (étoiles qui bougent), et un
+            # envoi réussi finissait en « le bouton n'a pas réagi » (vu le 20/12 à 23:17)
+            oups = self._oups_ouvert()
+            if oups:
+                time.sleep(0.5)
+                oups = self._oups_ouvert()  # vraie fenêtre « Oups ! », pas un reflet des étoiles
+            etoiles = not oups and not grise()
+            if oups:
                 resultat = "trop_tot"
                 etat = self._etat_enc()
                 depuis = f", {(time.time() - etat['dernier_envoi']) / 60:.1f} min après le dernier envoi" if etat.get("dernier_envoi") else ""
                 self.log("encouragement_trop_tot", f"fenêtre « Oups ! » du jeu{depuis}")
                 self.shot("encouragement_trop_tot")
                 self._fermer_oups()
-            elif grise() or etoiles:  # bouton bleu cliqué, pas de « Oups ! », étoiles encore là = envoyé
+            else:  # bouton bleu cliqué sans « Oups ! » = envoyé (gris ou étoiles encore là)
                 if etoiles:
                     self.shot("encourage_etoiles")
                 etat = self._etat_enc()
@@ -814,9 +820,6 @@ class Bot:
                 ETAT_ENC.write_text(json.dumps(etat, ensure_ascii=False), encoding="utf-8")
                 self.stats["encouragements"] = self.stats.get("encouragements", 0) + 1
                 self.log("encouragement_envoye", f"à {ami} ({self.stats['encouragements']} cette session)")
-            else:
-                self.log("encouragement_echec", "le bouton n'a pas réagi au clic")
-                self.shot("encourage_sans_effet")
         finally:
             # fermeture : fiche (clic à côté) puis panneau (croix) ; la navigation rattrape le reste
             time.sleep(2.5)  # laisse finir l'animation des confettis : un clic pendant celle-ci est ignoré
