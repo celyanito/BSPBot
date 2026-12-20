@@ -767,7 +767,9 @@ class Bot:
             # l'animation d'étoiles de l'encouragement cache le bouton (rayure rouge invisible) : souvent quelques
             # secondes, mais parfois plus de 8 s (vu le 20/12 : envoi réussi compté comme un échec)
             self.wait_for(lambda: grise() or self._oups_ouvert(), 20)
-            etoiles = not self._oups_ouvert() and self._bouton_encourage() is None
+            # bouton bleu cliqué sans « Oups ! » = envoyé, même si le bouton n'a pas l'air grisé : les étoiles
+            # le recouvrent parfois encore (et leur bleu clair ressemble au bouton actif, vu le 20/12 à 14:23)
+            etoiles = not self._oups_ouvert() and not grise()
             if self._oups_ouvert():
                 resultat = "trop_tot"
                 etat = self._etat_enc()
