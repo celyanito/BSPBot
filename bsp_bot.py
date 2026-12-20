@@ -764,8 +764,10 @@ class Bot:
             click(cx, ENC["clic_y"])
             # envoyé = le bouton est toujours là mais n'est plus bleu vif (grisé semi-transparent : nuance variable)
             grise = lambda: self._bouton_encourage() == cx and not match((cx + dx, y, rgb), 30)
-            # 8 s : l'animation d'étoiles de l'encouragement cache le bouton pendant quelques secondes
-            self.wait_for(lambda: grise() or self._oups_ouvert(), 8)
+            # l'animation d'étoiles de l'encouragement cache le bouton (rayure rouge invisible) : souvent quelques
+            # secondes, mais parfois plus de 8 s (vu le 20/12 : envoi réussi compté comme un échec)
+            self.wait_for(lambda: grise() or self._oups_ouvert(), 20)
+            etoiles = not self._oups_ouvert() and self._bouton_encourage() is None
             if self._oups_ouvert():
                 resultat = "trop_tot"
                 etat = self._etat_enc()
@@ -773,7 +775,9 @@ class Bot:
                 self.log("encouragement_trop_tot", f"fenêtre « Oups ! » du jeu{depuis}")
                 self.shot("encouragement_trop_tot")
                 self._fermer_oups()
-            elif grise():
+            elif grise() or etoiles:  # bouton bleu cliqué, pas de « Oups ! », étoiles encore là = envoyé
+                if etoiles:
+                    self.shot("encourage_etoiles")
                 etat = self._etat_enc()
                 resultat = "envoye"
                 etat["dernier_envoi"] = time.time()
