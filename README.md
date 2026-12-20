@@ -74,7 +74,27 @@ Tu peux mettre tes réglages personnels, comme le pseudo, dans un fichier **`con
 
 Si le jeu change ces délais, le journal note `encouragement_trop_tot` (avec une capture de la fenêtre « Oups ! »). L'heure du dernier envoi est gardée dans `etat_encouragements.json`, donc le délai est respecté même si tu relances le bot.
 
-Le jeu consomme de plus en plus de mémoire avec le temps, et le bot ralentit. Redémarre le jeu toutes les quelques heures.
+Le jeu consomme de plus en plus de mémoire avec le temps, et le bot ralentit. Redémarre le jeu toutes les quelques heures, ou laisse une tâche planifiée le faire :
+
+### Relance automatique du jeu
+
+`installer_relance.ps1` crée une tâche planifiée Windows qui lance `relancer_jeu.ps1` toutes les 2 heures. Lance-le une fois, dans un PowerShell ouvert en administrateur :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\installer_relance.ps1             # toutes les 2 h
+powershell -ExecutionPolicy Bypass -File .\installer_relance.ps1 -Heures 3   # autre intervalle
+powershell -ExecutionPolicy Bypass -File .\installer_relance.ps1 -Supprimer  # enlever la tâche
+```
+
+À chaque relance, le script arrête le bot (fichier STOP), ferme le jeu, le rouvre par son lanceur, attend le chargement, puis lance un nouveau bot caché (journaux dans `runs\auto_…`). Le jeu doit garder ta connexion pour que ça marche.
+
+La relance est reportée si :
+- le bot ne tourne pas ;
+- il est en pause F8 (tu joues) ;
+- il est en pause parce qu'une autre fenêtre est devant **et** que le PC a servi dans les 5 dernières minutes.
+
+Chaque passage est noté dans `runs\relance.log`.
+
 
 Options en ligne de commande : `python bsp_bot.py --minutes 120` (durée max), `--tours 3`, `--config autre.json`, `--out dossier`, `--preparer-seulement`, `--sans-preparation`.
 
@@ -112,4 +132,5 @@ Suivi en direct dans un autre terminal : `python watch.py` (ajoute `nuit` pour n
 | `ressources/badge_vip.png` | badge VIP de référence (détection du compte VIP) |
 | `calibrer.py` | relever et vérifier les points |
 | `lancer.bat` | lancement en un double-clic |
+| `relancer_jeu.ps1`, `installer_relance.ps1` | relance automatique du jeu et du bot (tâche planifiée) |
 | `watch.py` | suivi en direct d'une session |
