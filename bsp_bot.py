@@ -240,6 +240,33 @@ def foreground_title() -> str:
     return buf.value
 
 
+class _LASTINPUTINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wt.UINT), ("dwTime", wt.DWORD)]
+
+
+def inactivite_s() -> float:
+    """Secondes depuis la dernière action clavier/souris de quelqu'un sur le PC."""
+    i = _LASTINPUTINFO(ctypes.sizeof(_LASTINPUTINFO), 0)
+    user32.GetLastInputInfo(ctypes.byref(i))
+    return ((ctypes.windll.kernel32.GetTickCount() - i.dwTime) & 0xFFFFFFFF) / 1000.0
+
+
+def mettre_jeu_devant() -> bool:
+    """Met la fenêtre du jeu au premier plan, même si une autre fenêtre (console, navigateur…) est devant.
+    Windows refuse SetForegroundWindow à un programme qui n'est pas au premier plan, sauf juste après
+    une touche : on envoie Alt (appui + relâche, sans effet dans le jeu) avant."""
+    h = fenetre_jeu()
+    if not h:
+        return False
+    if user32.IsIconic(h):
+        user32.ShowWindow(h, 9)  # SW_RESTORE
+    user32.keybd_event(0x12, 0, 0, 0)  # Alt appuyé
+    user32.keybd_event(0x12, 0, 2, 0)  # Alt relâché
+    user32.SetForegroundWindow(h)
+    time.sleep(0.6)
+    return foreground_title() == TITRE
+
+
 # ---------------------------------------------------------------- écran (réglages dans config.json)
 ECRAN_W, ECRAN_H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)  # écran principal, pixels physiques
 CONFIG_DEFAUT = Path(__file__).with_name("config.json")
@@ -1032,7 +1059,10 @@ class Bot:
                               f"{self.tours_par_monde} tours/monde")
         deadline = time.time() + minutes * 60 if minutes else None
         stop_file = self.folder / "STOP"
-        self.assurer_plein_ecran(prendre_focus=True)  # au démarrage : on prépare la fenêtre du jeu
+        # au démarrage (relance auto incluse) : le jeu passe devant, puis plein écran
+        if foreground_title() != TITRE and mettre_jeu_devant():
+            self.log("jeu_au_premier_plan", "au démarrage")
+        self.assurer_plein_ecran(prendre_focus=True)
         try:
             while True:
                 if time.time() - self.dernier_controle_fenetre > 2:
@@ -1052,6 +1082,12 @@ class Bot:
                     t = time.time()
                     while foreground_title() != TITRE and not stop_file.exists():
                         time.sleep(1)
+                        # personne n'a touché au PC depuis 5 min (la nuit, une fenêtre restée devant) : on reprend
+                        if inactivite_s() > 300 and time.time() - t > 60:
+                            if mettre_jeu_devant():
+                                self.log("jeu_au_premier_plan", f"PC inutilisé depuis {inactivite_s() / 60:.0f} min")
+                                break
+                            # échec : la touche Alt envoyée remet le compteur d'inactivité à zéro → nouvel essai dans 5 min
                         if deadline and time.time() > deadline:
                             break
                         if self.keys.stop:
