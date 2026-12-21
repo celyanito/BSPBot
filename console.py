@@ -104,7 +104,7 @@ class Console(cmd.Cmd):
         return True if a in OUI else False if a in NON else None
 
     # ------------------------------------------------------------------ affichage
-    def lignes_aide(self) -> list[tuple[str, str, str]]:
+    def lignes_ecran(self) -> list[tuple[str, str, str]]:
         """(commande, choix, description) ; dans « choix », le réglage actuel est en vert, le reste en bleu."""
         c = self.cfg()
         e, r = c.get("encouragements", {}), c.get("recompenses")
@@ -131,7 +131,7 @@ class Console(cmd.Cmd):
              "aucun parcours : envoie seulement les encouragements" + ("" if ami else
              f" {JAUNE}(choisis d'abord un ami){FIN}")),
             ("preparer", "", "met seulement les mondes dans « Joués Récemment »"),
-            ("aide", "", "réaffiche cet écran"),
+            ("config", "", "réaffiche cet écran"),
             ("quitter", "", "ferme la console"),
         ]
 
@@ -140,7 +140,7 @@ class Console(cmd.Cmd):
         os.system("cls")
         print(f"{GRAS}BSPBot{FIN} — console de commandes\n")
         visible = lambda t: len(re.sub(r"\x1b\[[0-9;]*m", "", t))
-        lignes = self.lignes_aide()
+        lignes = self.lignes_ecran()
         largeur = max(visible(ch) for _, ch, _ in lignes) + 3
         for cmd_, ch, desc in lignes:
             print(f"  {VERT}{cmd_:<16}{FIN}{ch}{' ' * (largeur - visible(ch))}{GRIS}{desc}{FIN}")
@@ -276,17 +276,15 @@ class Console(cmd.Cmd):
                 break
 
     def default(self, line):
-        print(f"  {ROUGE}Commande inconnue : {line.split()[0]!r}.{FIN} Tape {VERT}aide{FIN}.")
+        print(f"  {ROUGE}Commande inconnue : {line.split()[0]!r}.{FIN} Tape {VERT}config{FIN}.")
 
     def emptyline(self):
         pass
 
     # ------------------------------------------------------------------ commandes
-    def do_aide(self, arg):
-        """aide : réaffiche l'écran des commandes et réglages"""
+    def do_config(self, arg):
+        """config : réaffiche l'écran des commandes et réglages"""
         self.ecran()
-
-    do_config = do_aide
 
     def do_version(self, arg):
         """version unity|legacy : choisit le jeu"""
@@ -448,7 +446,7 @@ class Console(cmd.Cmd):
     do_q = do_exit = do_quit = do_quitter
 
     def do_help(self, arg):
-        self.do_aide(arg)
+        self.do_config(arg)
 
     def get_names(self):
         # les alias (q, exit, quit, help) restent utilisables mais ne sont pas proposés
