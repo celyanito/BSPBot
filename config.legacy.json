@@ -1,0 +1,401 @@
+{
+  "_aide": "Profil BSP Legacy (version Flash/AIR remise en ligne par des fans, mêmes comptes). Lancer : python bsp_bot.py --config config.legacy.json. Réglages perso : config.legacy.local.json. Réglages de BSPBot. Les points sont en pixels pour un écran de référence (resolution_reference) ; ils sont mis à l'échelle automatiquement si ton écran a une autre taille (même format 16:9 conseillé). Pour relever un point : python calibrer.py, souris dessus, F7.",
+  "titre_fenetre": "BlockStarPlanet",
+  "resolution_reference": [
+    1920,
+    1080
+  ],
+  "reglages": {
+    "tours_par_monde": 3,
+    "echecs_avant_sortie": 2
+  },
+  "_aide_mondes": "Au démarrage, le bot vérifie que ces deux mondes sont les 2 premiers de « Joués Récemment » (reconnus par leur vignette). Sinon, il les cherche (onglet Rechercher), entre dedans puis ressort, pour qu'ils y apparaissent. --sans-preparation pour sauter cette étape.",
+  "mondes": [
+    {
+      "nom": "dokoncz MIKUS UWU!",
+      "createur": "Mikalo26",
+      "recherche": "dokoncz",
+      "vignette": "mondes/legacy_dokoncz.png"
+    },
+    {
+      "nom": "Ile razy miałeś Vip'a",
+      "createur": "arita1",
+      "recherche": "ile razy",
+      "vignette": "mondes/legacy_ile_razy.png"
+    }
+  ],
+  "grille": {
+    "_aide": "Cartes de mondes : x de la 1re carte, écart entre deux cartes, haut des cartes dans À Moi et dans les résultats de recherche. seuil = écart max pour reconnaître une vignette.",
+    "x0": 16,
+    "pas_x": 294,
+    "y_a_moi": 274,
+    "y_recherche": 274,
+    "colonnes": 6,
+    "seuil": 25
+  },
+  "_aide_encouragements": "Encouragements automatiques (bouton Encourage de la fiche d'un joueur = cadeau d'XP). Le jeu impose un délai entre deux encouragements : 2 minutes pour un STAR VIP (« Oups ! … tu peux donner un Encouragement toutes les 2 minutes »), 1 heure pour un compte non VIP. Le bouton paraît disponible même pendant ce délai : c'est l'attente ci-dessous qui compte. Si le bot essaie trop tôt, le jeu affiche la fenêtre « Oups ! » : le bot la ferme en cliquant à côté (jamais sur ses boutons, dont « Devenir VIP » pour un compte non VIP) et note encouragement_trop_tot. Entre deux séries de tours, le bot ouvre la fiche de l'ami (panneau Amis › recherche) et clique sur Encourage seulement si le bouton est disponible (jamais sur un bouton grisé : le jeu proposerait d'acheter le VIP). attente_apres_envoi_min : minutes à attendre après un envoi avant de revérifier, selon que TON compte est VIP (détecté par le badge VIP de ton avatar) ; 0 = réessayer dès reessai_s. reessai_s : écart minimum entre deux vérifications (≥ 120 conseillé). Mettre actif à false pour désactiver. Le pseudo peut aussi aller dans config.local.json (non partagé), ex. {\"encouragements\": {\"ami\": \"Pseudo\"}}.",
+  "encouragements": {
+    "actif": false,
+    "ami": "",
+    "attente_apres_envoi_min": {
+      "vip": 2,
+      "non_vip": 60
+    },
+    "reessai_s": 120,
+    "badge_vip": "ressources/badge_vip.png",
+    "bouton": {
+      "_aide": "Bouton Encourage de la fiche du joueur. Son centre est en x = centres_x[0] (fiche sans bulle d'activité) ou centres_x[1] (fiche avec la bulle à gauche). Les autres x sont relatifs à ce centre. fond_actif = bleu du bouton disponible ; grisé après l'envoi (nuance variable, semi-transparent).",
+      "centres_x": [
+        1336,
+        1572
+      ],
+      "clic_y": 594,
+      "rayure_dx": 38,
+      "rayure_y": 600,
+      "rayure": "#D11B1B",
+      "fond_dx": -47,
+      "fond_y": 540,
+      "fond_actif": "#379EF7"
+    }
+  },
+  "_aide_mouvement": "Legacy : départ dès « Partez ! » (pas de socle rouge). Les téléporteurs renvoient face à l'arrivée : on finit en avançant (Z), pas en reculant comme sur Unity. Enchaînement joué à chaque départ, dès que le socle devient rouge foncé. Touches : une lettre (A-Z) ou ESPACE, MAJ, CTRL, HAUT, BAS, GAUCHE, DROITE. Sur un clavier QWERTY, les touches Z/Q/S/D deviennent W/A/S/D.",
+  "mouvement": [
+    {
+      "appuyer": [
+        "S",
+        "D"
+      ]
+    },
+    {
+      "attendre_ms": 120
+    },
+    {
+      "relacher": [
+        "D",
+        "S"
+      ]
+    },
+    {
+      "attendre_ms": 500
+    },
+    {
+      "appuyer": [
+        "Z"
+      ]
+    },
+    {
+      "attendre_ms": 200
+    },
+    {
+      "relacher": [
+        "Z"
+      ]
+    },
+    {
+      "attendre_ms": 200
+    },
+    {
+      "appuyer": [
+        "Z"
+      ]
+    },
+    {
+      "attendre_ms": 500
+    },
+    {
+      "relacher": [
+        "Z"
+      ]
+    }
+  ],
+  "_aide_points": "Points de détection : x, y et la couleur attendue à cet endroit. Les points « _clic » n'ont pas de couleur : c'est juste là où le bot clique.",
+  "points": {
+    "popup": {
+      "x": 616,
+      "y": 696,
+      "couleur": "#6ECF41",
+      "note": "bouton Ok de « Tu es toujours là ? »"
+    },
+    "onglet_a_moi": {
+      "x": 1040,
+      "y": 166,
+      "couleur": "#75DFC8",
+      "note": "onglet À Moi (liste des mondes)"
+    },
+    "onglet_a_moi_clic": {
+      "x": 1040,
+      "y": 170,
+      "note": "clic sur l'onglet À Moi"
+    },
+    "carte2": {
+      "x": 450,
+      "y": 600,
+      "couleur": "#5CB6F5",
+      "note": "2e carte de « Joués Récemment »"
+    },
+    "joue": {
+      "x": 1476,
+      "y": 810,
+      "couleur": "#92D640",
+      "note": "bouton Joue"
+    },
+    "partez": {
+      "x": 720,
+      "y": 422,
+      "couleur": "#FFFFFF",
+      "note": "texte « Partez! » (jambage du P)"
+    },
+    "marques": {
+      "x": 1242,
+      "y": 408,
+      "couleur": "#FFFFFF",
+      "note": "texte « A vos marques... »"
+    },
+    "suivant": {
+      "x": 1074,
+      "y": 987,
+      "couleur": "#6ECF41",
+      "note": "TERMINÉ : bouton Suivant"
+    },
+    "suivant_panneau_clic": {
+      "x": 1074,
+      "y": 987,
+      "note": "Legacy : pas de panneau Commentaires vu"
+    },
+    "rejouer": {
+      "x": 889,
+      "y": 922,
+      "couleur": "#329FFC",
+      "note": "Tu reçois : Rejouer"
+    },
+    "maison": {
+      "x": 520,
+      "y": 900,
+      "couleur": "#D1472A",
+      "note": "Tu reçois : Maison"
+    },
+    "fleche_clic": {
+      "x": 50,
+      "y": 50,
+      "note": "flèche rouge en haut à gauche"
+    },
+    "fleche_fond": {
+      "x": 24,
+      "y": 24,
+      "couleur": "#CD4A2A",
+      "note": "fond de la flèche rouge"
+    },
+    "engrenage": {
+      "x": 1868,
+      "y": 52,
+      "couleur": "#3E9DF1",
+      "note": "engrenage (seulement dans un parcours)"
+    },
+    "recommencer": {
+      "x": 966,
+      "y": 566,
+      "couleur": "#48A3EA",
+      "note": "menu « Et maintenant ?! » : Recommencer"
+    },
+    "menu_fond": {
+      "x": 600,
+      "y": 720,
+      "couleur": "#98C9F2",
+      "note": "fond bleu clair de ce menu"
+    },
+    "menu_maison": {
+      "x": 720,
+      "y": 620,
+      "couleur": "#D5452D",
+      "note": "menu « Et maintenant ?! » : bouton Maison"
+    },
+    "menu_maison_clic": {
+      "x": 762,
+      "y": 594,
+      "note": "clic sur ce bouton Maison"
+    },
+    "vide_clic": {
+      "x": 960,
+      "y": 1040,
+      "note": "zone neutre pour fermer une fenêtre ouverte par erreur"
+    },
+    "accueil_bataille": {
+      "x": 1140,
+      "y": 540,
+      "couleur": "#297BBF",
+      "note": "écran d'accueil : fond de la tuile Bataille"
+    },
+    "accueil_parcours": {
+      "x": 500,
+      "y": 540,
+      "couleur": "#2A7ABF",
+      "note": "écran d'accueil : fond de la tuile Parcours"
+    },
+    "accueil_tresor": {
+      "x": 500,
+      "y": 860,
+      "couleur": "#2B7ABD",
+      "note": "écran d'accueil : fond de la tuile Trésor"
+    },
+    "accueil_parcours_clic": {
+      "x": 630,
+      "y": 440,
+      "note": "clic sur la tuile Parcours (mène à la liste des mondes)"
+    },
+    "place_joue_icone": {
+      "x": 1262,
+      "y": 140,
+      "couleur": "#82C4A0",
+      "note": "place 3D : manette de l'icône Joue (en haut à droite)"
+    },
+    "place_joue_icone2": {
+      "x": 1300,
+      "y": 190,
+      "couleur": "#FCF9FF",
+      "note": "place 3D : manette de l'icône Joue"
+    },
+    "place_plus_icone": {
+      "x": 1836,
+      "y": 160,
+      "couleur": "#5FB6C5",
+      "note": "place 3D : globe de l'icône Plus"
+    },
+    "place_joue_clic": {
+      "x": 1280,
+      "y": 170,
+      "note": "clic sur Joue (ouvre le menu Bataille / Tchat / Parcours / Trésor)"
+    },
+    "panneau_x_clic": {
+      "x": 1855,
+      "y": 300,
+      "note": "clic sur cette croix"
+    },
+    "tiroir_x_clic": {
+      "x": 1835,
+      "y": 790,
+      "note": "clic sur la croix du tiroir"
+    },
+    "sous_menu2_gauche": {
+      "x": 500,
+      "y": 520,
+      "couleur": "#389FF5",
+      "note": "sous-menu Rapide / Choisir (Bataille, Tchat)"
+    },
+    "sous_menu2_droite": {
+      "x": 1420,
+      "y": 520,
+      "couleur": "#36A2F7",
+      "note": "sous-menu Rapide / Choisir"
+    },
+    "sous_menu2_triangle": {
+      "x": 936,
+      "y": 584,
+      "couleur": "#CAF55E",
+      "note": "triangle vert de Rapide (sous-menu à 2 tuiles)"
+    },
+    "sous_menu_choisir_clic": {
+      "x": 1276,
+      "y": 600,
+      "note": "tuile Choisir du sous-menu (après Parcours : mène à la liste des mondes)"
+    },
+    "dehors_1_clic": {
+      "x": 1700,
+      "y": 700,
+      "note": "clic hors des menus en tuiles / panneaux pour les fermer"
+    },
+    "dehors_2_clic": {
+      "x": 200,
+      "y": 700,
+      "note": "autre clic hors des menus"
+    },
+    "amis_icone_clic": {
+      "x": 570,
+      "y": 60,
+      "note": "icône Amis (barre du haut, visible sur la liste des mondes et la place)"
+    },
+    "amis_recherche_clic": {
+      "x": 1715,
+      "y": 300,
+      "note": "panneau Amis : onglet loupe (Rechercher un utilisateur)"
+    },
+    "amis_champ_clic": {
+      "x": 1590,
+      "y": 387,
+      "note": "panneau Amis : champ « Rechercher un utilisateur »"
+    },
+    "amis_loupe_clic": {
+      "x": 1855,
+      "y": 387,
+      "note": "panneau Amis : loupe de la recherche"
+    },
+    "amis_champ_blanc": {
+      "x": 1700,
+      "y": 370,
+      "couleur": "#FFFFFF",
+      "note": "panneau Amis : le champ de recherche est affiché (fond blanc)"
+    },
+    "oups_titre_gauche": {
+      "x": 1232,
+      "y": 744,
+      "couleur": "#F9C301",
+      "note": "fenêtre « Oups ! » (encouragement trop tôt) : bandeau jaune, à gauche"
+    },
+    "oups_titre_droite": {
+      "x": 928,
+      "y": 640,
+      "couleur": "#F4F64F",
+      "note": "fenêtre « Oups ! » : bandeau jaune, à droite"
+    },
+    "amis_resultat_vide": {
+      "x": 1452,
+      "y": 470,
+      "couleur": "#CCE3F4",
+      "note": "1re case de résultat quand elle est VIDE (fond du panneau) ; vérifié aussi 50 px plus bas et 45 px à gauche/droite"
+    },
+    "amis_resultat_clic": {
+      "x": 1452,
+      "y": 512,
+      "note": "clic sur le 1er résultat → fiche du joueur"
+    },
+    "fiche_fermer_clic": {
+      "x": 1700,
+      "y": 950,
+      "note": "clic à côté pour fermer la fiche d'un joueur"
+    },
+    "onglet_rechercher_clic": {
+      "x": 1216,
+      "y": 170,
+      "note": "clic sur l'onglet Rechercher"
+    },
+    "champ_recherche_clic": {
+      "x": 915,
+      "y": 265,
+      "note": "clic dans le champ « Cherche... »"
+    },
+    "bouton_recherche_clic": {
+      "x": 1231,
+      "y": 265,
+      "note": "loupe bleue à droite du champ (champ vide ou en cours de frappe)"
+    },
+    "bouton_effacer": {
+      "x": 1170,
+      "y": 285,
+      "couleur": "#379EF7",
+      "note": "bouton X bleu (affiché après une recherche)"
+    },
+    "bouton_effacer_clic": {
+      "x": 1193,
+      "y": 265,
+      "note": "clic sur ce X"
+    },
+    "suivant_panneau": {
+      "x": 1074,
+      "y": 987,
+      "couleur": "#6ECF41",
+      "note": "TERMINÉ : bouton Suivant"
+    }
+  },
+  "classe_fenetre": "ApolloRuntimeContentWindow",
+  "echap_plein_ecran": false,
+  "tolerance_plus": 12
+}

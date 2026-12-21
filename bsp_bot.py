@@ -132,8 +132,12 @@ def px(x: int, y: int) -> tuple[int, int, int]:
     return c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF
 
 
+TOL_PLUS = 0  # marge ajoutée à toutes les tolérances (config « tolerance_plus », ex. couleurs relevées sur des JPEG)
+
+
 def match(p, tol: int) -> bool:
     x, y, rgb = p
+    tol += TOL_PLUS
     r, g, b = px(x, y)
     return (abs(r - (rgb >> 16 & 0xFF)) <= tol and abs(g - (rgb >> 8 & 0xFF)) <= tol
             and abs(b - (rgb & 0xFF)) <= tol)
@@ -203,7 +207,16 @@ user32.SetWindowPos.argtypes = [wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ct
 
 
 def fenetre_jeu():
-    return user32.FindWindowW(None, TITRE)
+    # classe_fenetre (config) : distingue BSP (UnityWndClass) de BSP Legacy (ApolloRuntimeContentWindow),
+    # qui ont le même titre « BlockStarPlanet » et peuvent être ouverts en même temps
+    return user32.FindWindowW(CLASSE or None, TITRE)
+
+
+def jeu_devant() -> bool:
+    if CLASSE:
+        h = fenetre_jeu()
+        return bool(h) and user32.GetForegroundWindow() == h
+    return foreground_title() == TITRE
 
 
 def etat_fenetre(h) -> tuple[bool, tuple[int, int, int, int], bool]:
@@ -264,12 +277,14 @@ def mettre_jeu_devant() -> bool:
     user32.keybd_event(0x12, 0, 2, 0)  # Alt relâché
     user32.SetForegroundWindow(h)
     time.sleep(0.6)
-    return foreground_title() == TITRE
+    return jeu_devant()
 
 
 # ---------------------------------------------------------------- écran (réglages dans config.json)
 ECRAN_W, ECRAN_H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)  # écran principal, pixels physiques
 CONFIG_DEFAUT = Path(__file__).with_name("config.json")
+CLASSE = ""         # classe de la fenêtre du jeu (vide = titre seul)
+ECHAP_PLEIN_ECRAN = True
 ENC: dict = {}      # encouragements automatiques (vide = désactivé)
 ETAT_ENC = Path(__file__).with_name("etat_encouragements.json")
 NAV: dict = {}      # écrans hors parcours : nom → (signature, clic de sortie), dans l'ordre de priorité
@@ -290,7 +305,7 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     global POPUP, AMOI, AMOI_CLIC, CARTE2, JOUE, PARTEZ, MARQUES, SOCLE, SUIVANT, SUIVANT_PANNEAU
     global SUIVANT_PANNEAU_CLIC, REJOUER, MAISON, FLECHE, FLECHE_FOND, ENGRENAGE, RECOMMENCER
     global MENU_FOND, MENU_MAISON, MENU_MAISON_CLIC, VIDE, ECHECS_AVANT_SORTIE, TITRE, MOUVEMENT
-    global CONNEXION, CONNEXION_CLIC
+    global CONNEXION, CONNEXION_CLIC, CLASSE, ECHAP_PLEIN_ECRAN, TOL_PLUS
     global MONDES, GRILLE, RECHERCHER_CLIC, CHAMP_CLIC, LOUPE_CLIC, EFFACER, EFFACER_CLIC
     global ACCUEIL, ACCUEIL_CLIC
     cfg = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -316,7 +331,9 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
 
     POPUP, AMOI, AMOI_CLIC = pt("popup"), pt("onglet_a_moi"), clic("onglet_a_moi_clic")
     CARTE2, JOUE, PARTEZ, MARQUES = pt("carte2"), pt("joue"), pt("partez"), pt("marques")
-    SOCLE, SUIVANT, SUIVANT_PANNEAU = pt("socle"), pt("suivant"), pt("suivant_panneau")
+    # socle : absent sur BSP Legacy, où le chrono part en même temps que « Partez ! »
+    SOCLE = pt("socle") if "socle" in pts else None
+    SUIVANT, SUIVANT_PANNEAU = pt("suivant"), pt("suivant_panneau")
     SUIVANT_PANNEAU_CLIC = clic("suivant_panneau_clic")
     REJOUER, MAISON = pt("rejouer"), pt("maison")
     FLECHE, FLECHE_FOND, ENGRENAGE = clic("fleche_clic"), pt("fleche_fond"), pt("engrenage")
@@ -370,6 +387,10 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
         )
     ECHECS_AVANT_SORTIE = int(cfg.get("reglages", {}).get("echecs_avant_sortie", 2))
     TITRE = cfg.get("titre_fenetre", "BlockStarPlanet")
+    CLASSE = cfg.get("classe_fenetre", "")
+    TOL_PLUS = int(cfg.get("tolerance_plus", 0))
+    # BSP Legacy (Adobe AIR) : Échap ne bascule pas le plein écran comme sur Unity
+    ECHAP_PLEIN_ECRAN = bool(cfg.get("echap_plein_ecran", True))
 
     MOUVEMENT = []
     for etape in cfg["mouvement"]:
@@ -580,7 +601,7 @@ class Bot:
         if match(POPUP, 12):
             return
         t_partez = time.perf_counter()
-        if not self.wait_for(lambda: match(SOCLE, 15), 4, step=0.002):
+        if SOCLE and not self.wait_for(lambda: match(SOCLE, 15), 4, step=0.002):
             self.log("pas_de_socle")
             self.echec("socle")
             return
@@ -660,10 +681,12 @@ class Bot:
             return True
         if time.time() - self.dernier_essai_plein_ecran < 60:  # pas de bascule en boucle
             return False
-        if not prendre_focus and foreground_title() != TITRE:
+        if not prendre_focus and not jeu_devant():
             return False
         self.dernier_essai_plein_ecran = time.time()
         self.log("pas_plein_ecran", f"fenêtre {rect}, barre de titre={titre}")
+        if not ECHAP_PLEIN_ECRAN:
+            return False
         release_all()
         l, t, r, b = rect
         if r <= 0 or b <= 0 or l >= ECRAN_W or t >= ECRAN_H or l < -8 or t < -8:
@@ -677,7 +700,7 @@ class Bot:
         else:
             user32.SetForegroundWindow(h)
         time.sleep(0.6)
-        if foreground_title() != TITRE:
+        if not jeu_devant():
             self.log("plein_ecran_echec", "impossible de mettre le jeu au premier plan")
             return False
         appuyer_echap()
@@ -1077,7 +1100,7 @@ class Bot:
         deadline = time.time() + minutes * 60 if minutes else None
         stop_file = self.folder / "STOP"
         # au démarrage (relance auto incluse) : le jeu passe devant, puis plein écran
-        if foreground_title() != TITRE and mettre_jeu_devant():
+        if not jeu_devant() and mettre_jeu_devant():
             self.log("jeu_au_premier_plan", "au démarrage")
         self.assurer_plein_ecran(prendre_focus=True)
         try:
@@ -1093,11 +1116,11 @@ class Bot:
                 if self.keys.stop:
                     self.log("fin_arret", "F9 ou arrêt demandé"); break
                 title = foreground_title()
-                if title != TITRE:
+                if not jeu_devant():
                     release_all()
                     self.log("pause_focus", f"fenêtre active : {title!r}")
                     t = time.time()
-                    while foreground_title() != TITRE and not stop_file.exists():
+                    while not jeu_devant() and not stop_file.exists():
                         time.sleep(1)
                         # personne n'a touché au PC depuis 5 min (la nuit, une fenêtre restée devant) : on reprend
                         if inactivite_s() > 300 and time.time() - t > 60:
