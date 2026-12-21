@@ -9,6 +9,7 @@ import cmd
 import ctypes
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -63,11 +64,6 @@ def est_admin() -> bool:
         return False
 
 
-def choix(options: list[str], actuel: str) -> str:
-    """Options côte à côte, l'option actuelle en vert, les autres en gris."""
-    return "  ".join(f"{VERT}{GRAS}{o}{FIN}" if o == actuel else f"{GRIS}{o}{FIN}" for o in options)
-
-
 class Console(cmd.Cmd):
     def __init__(self):
         super().__init__()
@@ -107,30 +103,45 @@ class Console(cmd.Cmd):
         return True if a in OUI else False if a in NON else None
 
     # ------------------------------------------------------------------ affichage
-    def tableau(self):
+    def lignes_aide(self) -> list[tuple[str, str, str]]:
+        """(commande, choix, description) ; dans « choix », le réglage actuel est en vert, le reste en bleu."""
         c = self.cfg()
         e, r = c.get("encouragements", {}), c.get("recompenses")
-        enc = "oui" if e.get("actif") and e.get("ami") else "non"
         ami = e.get("ami")
-        print(f"  {'jeu':<16}{choix(list(VERSIONS), self.version)}")
-        print(f"  {'ami':<16}{VERT + GRAS + ami + FIN if ami else GRIS + '(personne)' + FIN}")
-        print(f"  {'encouragements':<16}{choix(['oui', 'non'], enc)}")
-        if r is not None:
-            print(f"  {'récompenses':<16}{choix(['oui', 'non'], 'oui' if r.get('actif') else 'non')}"
-                  f"{GRIS}   toutes les {r.get('intervalle_min', 120)} min{FIN}")
-        else:
-            print(f"  {'récompenses':<16}{GRIS}(Legacy seulement){FIN}")
+
+        def opts(options, actuel):
+            return " ".join(f"{VERT}{GRAS}{o}{FIN}" if o == actuel else f"{BLEU}{o}{FIN}" for o in options)
+
+        enc = "oui" if e.get("actif") and ami else "non"
+        rec = (opts(["oui", "non"], "oui" if r.get("actif") else "non"), f"Legacy : récupère les récompenses "
+               f"toutes les {r.get('intervalle_min', 120)} min") if r is not None else \
+              (f"{GRIS}oui non{FIN}", "Legacy seulement")
         tours = c.get("reglages", {}).get("tours_par_monde", 3)
-        print(f"  {'tours par monde':<16}{VERT}{GRAS}{tours}{FIN}")
-        mondes = " / ".join(m.get("nom", "?") for m in c.get("mondes", []))
-        print(f"  {'mondes':<16}{GRIS}{mondes}{FIN}")
+        return [
+            ("version", opts(list(VERSIONS), self.version), "choisit le jeu"),
+            ("ami", (f"{VERT}{GRAS}{ami}{FIN}" if ami else f"{GRIS}(personne){FIN}") + f" {BLEU}<pseudo>|aucun{FIN}",
+             "ami à encourager (pseudo exact)"),
+            ("encouragements", opts(["oui", "non"], enc), "active / coupe les encouragements"),
+            ("recompenses", rec[0], rec[1]),
+            ("tours", f"{VERT}{GRAS}{tours}{FIN} {BLEU}<n>{FIN}", "tours par monde (3 = règle de trois)"),
+            ("lancer", f"{BLEU}[niveau] [minutes]{FIN}", "démarre le bot ; niveau = s'arrête au niveau suivant"),
+            ("preparer", "", "met seulement les mondes dans « Joués Récemment »"),
+            ("aide", "", "réaffiche cet écran"),
+            ("quitter", "", "ferme la console"),
+        ]
 
     def ecran(self):
+        """Écran principal = liste des commandes avec les réglages actuels en vert ; réaffiché après chaque changement."""
         os.system("cls")
-        print(f"{GRAS}BSPBot{FIN} — console de commandes   {GRIS}(aide = liste des commandes){FIN}\n")
-        self.tableau()
-        print(f"\n  {VERT}lancer{FIN} {BLEU}[niveau] [minutes]{FIN}   "
-              f"{GRIS}pendant le bot : F8 = pause / reprise, F9 maintenue = arrêt{FIN}")
+        print(f"{GRAS}BSPBot{FIN} — console de commandes\n")
+        visible = lambda t: len(re.sub(r"\x1b\[[0-9;]*m", "", t))
+        lignes = self.lignes_aide()
+        largeur = max(visible(ch) for _, ch, _ in lignes) + 3
+        for cmd_, ch, desc in lignes:
+            print(f"  {VERT}{cmd_:<16}{FIN}{ch}{' ' * (largeur - visible(ch))}{GRIS}{desc}{FIN}")
+        mondes = " / ".join(m.get("nom", "?") for m in self.cfg().get("mondes", []))
+        print(f"\n  {GRIS}mondes : {mondes}{FIN}")
+        print(f"  {GRIS}pendant le bot : F8 = pause / reprise, F9 maintenue = arrêt (retour ici){FIN}")
         if self.message:
             print(f"\n  {self.message}")
             self.message = ""
@@ -253,26 +264,10 @@ class Console(cmd.Cmd):
 
     # ------------------------------------------------------------------ commandes
     def do_aide(self, arg):
-        """aide : liste des commandes"""
-        lignes = [
-            ("config", "", "réaffiche les réglages"),
-            ("version", "unity|legacy", "choisit le jeu"),
-            ("ami", "<pseudo>", "ami à encourager (pseudo exact)"),
-            ("ami", "aucun", "n'encourage personne"),
-            ("encouragements", "oui|non", "active / coupe les encouragements"),
-            ("recompenses", "oui|non", "Legacy : récupère les récompenses (Plus › Récompenses)"),
-            ("tours", "<n>", "tours par monde avant de changer (3 = règle de trois)"),
-            ("lancer", "[niveau] [minutes]", "démarre le bot ; niveau = s'arrête au niveau suivant"),
-            ("preparer", "", "met seulement les mondes dans « Joués Récemment »"),
-            ("quitter", "", "ferme la console"),
-        ]
-        for c, a, t in lignes:
-            gauche = f"{VERT}{c}{FIN} {BLEU}{a}{FIN}"
-            print(f"  {gauche}{' ' * (34 - len(c) - len(a))}{GRIS}{t}{FIN}")
-
-    def do_config(self, arg):
-        """config : réaffiche les réglages"""
+        """aide : réaffiche l'écran des commandes et réglages"""
         self.ecran()
+
+    do_config = do_aide
 
     def do_version(self, arg):
         """version unity|legacy : choisit le jeu"""
