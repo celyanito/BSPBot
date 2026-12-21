@@ -19,6 +19,9 @@
     "x0": 16, "pas_x": 318, "y_a_moi": 307, "y_recherche": 311, "colonnes": 6, "seuil": 25
   },
 
+  "_aide_partie": "Mode de la partie, choisi en bas à gauche de l'écran « À quoi veux-tu jouer ? » avant de cliquer sur Parcours : Ouverte (n'importe qui peut rejoindre) ou Privée (VIP seulement, tes amis viennent si tu les invites). Le bot ouvre la liste, lit le mode actif (fond bleu vif) et clique sur l'autre si besoin ; la liste se ferme toute seule. Sans badge VIP, il ne clique jamais sur Privée.",
+  "partie": {"privee": false, "bouton_clic": [240, 1030], "carte_privee": [300, 800], "carte_ouverte": [300, 1000],
+             "carte_active": "#3C9FF5", "carte_inactive": "#347CB5", "privee_clic": [255, 760], "ouverte_clic": [255, 960]},
   "_aide_encouragements": "Encouragements automatiques (bouton Encourage de la fiche d'un joueur = cadeau d'XP). Le jeu impose un délai entre deux encouragements : 2 minutes pour un STAR VIP (« Oups ! … tu peux donner un Encouragement toutes les 2 minutes »), 1 heure pour un compte non VIP. Le bouton paraît disponible même pendant ce délai : c'est l'attente ci-dessous qui compte. Si le bot essaie trop tôt, le jeu affiche la fenêtre « Oups ! » : le bot la ferme en cliquant à côté (jamais sur ses boutons, dont « Devenir VIP » pour un compte non VIP) et note encouragement_trop_tot. Entre deux séries de tours, le bot ouvre la fiche de l'ami (panneau Amis › recherche) et clique sur Encourage seulement si le bouton est disponible (jamais sur un bouton grisé : le jeu proposerait d'acheter le VIP). attente_apres_envoi_min : minutes à attendre après un envoi avant de revérifier, selon que TON compte est VIP (détecté par le badge VIP de ton avatar) ; 0 = réessayer dès reessai_s. reessai_s : écart minimum entre deux vérifications (≥ 120 conseillé). Mettre actif à false pour désactiver. Le pseudo peut aussi aller dans config.local.json (non partagé), ex. {\"encouragements\": {\"ami\": \"Pseudo\"}}.",
   "encouragements": {
     "actif": true,
@@ -72,10 +75,10 @@
     "menu_maison":          {"x": 716,  "y": 516, "couleur": "#D34629", "note": "menu « Et maintenant ?! » : bouton Maison"},
     "menu_maison_clic":     {"x": 770,  "y": 566, "note": "clic sur ce bouton Maison"},
     "vide_clic":            {"x": 1280, "y": 140, "note": "zone neutre pour fermer une fenêtre ouverte par erreur"},
-    "accueil_bataille":     {"x": 450,  "y": 525, "couleur": "#2F8BDB", "note": "écran d'accueil : fond de la tuile Bataille"},
-    "accueil_parcours":     {"x": 985,  "y": 525, "couleur": "#2F8CDB", "note": "écran d'accueil : fond de la tuile Parcours"},
-    "accueil_tresor":       {"x": 1250, "y": 525, "couleur": "#2F8DDC", "note": "écran d'accueil : fond de la tuile Trésor"},
-    "accueil_parcours_clic": {"x": 1094, "y": 640, "note": "clic sur la tuile Parcours (mène à la liste des mondes)"},
+    "accueil_bataille":     {"x": 1136, "y": 320, "couleur": "#359EF8", "note": "écran « À quoi veux-tu jouer ? » : fond de la tuile Bataille (relevé le 21/12/2026, disposition avec la tuile BSP Legacy)"},
+    "accueil_parcours":     {"x": 492,  "y": 320, "couleur": "#359EF8", "note": "écran d'accueil : fond de la tuile Parcours"},
+    "accueil_tresor":       {"x": 492,  "y": 640, "couleur": "#359EF8", "note": "écran d'accueil : fond de la tuile Trésor"},
+    "accueil_parcours_clic": {"x": 630, "y": 450, "note": "clic au centre de la tuile Parcours (mène à la liste des mondes)"},
     "place_joue_icone":     {"x": 1240, "y": 150, "couleur": "#D2D5D2", "note": "place 3D : manette de l'icône Joue (en haut à droite)"},
     "place_joue_icone2":    {"x": 1236, "y": 165, "couleur": "#ECF0EC", "note": "place 3D : manette de l'icône Joue"},
     "place_plus_icone":     {"x": 1842, "y": 160, "couleur": "#D2F9FF", "note": "place 3D : globe de l'icône Plus"},

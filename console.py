@@ -118,12 +118,16 @@ class Console(cmd.Cmd):
                f"toutes les {r.get('intervalle_min', 120)} min") if r is not None else \
               (f"{GRIS}oui non{FIN}", "Legacy seulement")
         tours = c.get("reglages", {}).get("tours_par_monde", 3)
+        m = c.get("partie")
+        prive = (opts(["oui", "non"], "oui" if m.get("privee") else "non"), "partie privée (compte VIP seulement)") \
+            if m is not None else (f"{GRIS}oui non{FIN}", "Unity seulement")
         return [
             ("version", opts(list(VERSIONS), self.version), "choisit le jeu"),
             ("ami", (f"{VERT}{GRAS}{ami}{FIN}" if ami else f"{GRIS}(personne){FIN}") + f" {BLEU}<pseudo>|aucun{FIN}",
              "ami à encourager (pseudo exact)"),
             ("encouragements", opts(["oui", "non"], enc), "active / coupe les encouragements"),
             ("recompenses", rec[0], rec[1]),
+            ("prive", prive[0], prive[1]),
             ("tours", f"{VERT}{GRAS}{tours}{FIN} {BLEU_CLAIR}<n>{FIN}", "tours par monde (3 = règle de trois)"),
             ("lancer", f"{BLEU}[niveau]{FIN} {BLEU_CLAIR}[minutes]{FIN}",
              "démarre le bot ; niveau = s'arrête au niveau suivant"),
@@ -344,6 +348,21 @@ class Console(cmd.Cmd):
         self.change(f"récompenses {BLEU}{'activées' if b else 'coupées'}{FIN}")
 
     complete_recompenses = complete_encouragements
+
+    def do_prive(self, arg):
+        """prive oui|non : partie privée (Unity, compte VIP)"""
+        if "partie" not in lire(self.base):
+            print(f"  Le choix Ouverte / Privée n'est géré que pour BlockStarPlanet ({VERT}version{FIN} {BLEU}unity{FIN}).")
+            return
+        b = self.booleen(arg)
+        if b is None:
+            print(f"  {VERT}prive{FIN} {BLEU}oui{FIN}   ou   {VERT}prive{FIN} {BLEU}non{FIN}")
+            return
+        self.regler(("partie", "privee"), b)
+        self.change(f"partie {BLEU}{'privée' if b else 'ouverte'}{FIN}"
+                    + (f" {GRIS}(sans compte VIP, le bot reste en Ouverte){FIN}" if b else ""))
+
+    complete_prive = complete_encouragements
 
     def do_tours(self, arg):
         """tours <n> : tours par monde"""

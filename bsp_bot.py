@@ -288,6 +288,8 @@ ECHAP_PLEIN_ECRAN = True
 ALTERNER_VIGNETTES = False
 TRACE = False  # --trace : journalise chaque changement d'écran (mesure de la navigation)
 REC: dict = {}      # récompenses automatiques (vide = désactivé)
+PARTIE: dict = {}   # mode de la partie Ouverte / Privée (vide = pas géré, ex. Legacy)
+VIP_BADGE: tuple = ("", (0, 0, 0, 0))  # image du badge VIP, zone de l'avatar où le chercher
 ENC: dict = {}      # encouragements automatiques (vide = désactivé)
 ETAT_ENC = Path(__file__).with_name("etat_encouragements.json")
 NAV: dict = {}      # écrans hors parcours : nom → (signature, clic de sortie), dans l'ordre de priorité
@@ -363,9 +365,22 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     global CHOISIR_CLIC
     CHOISIR_CLIC = clic("sous_menu_choisir_clic") if "sous_menu_choisir_clic" in pts else None
 
+    # mode de la partie (Unity) : Ouverte / Privée, sur l'écran « À quoi veux-tu jouer ? »
+    global PARTIE, VIP_BADGE
+    m = cfg.get("partie", {})
+    PARTIE = {}
+    if m:
+        sc = lambda xy: (round(xy[0] * sx), round(xy[1] * sy))
+        act, inact = (int(m[k].lstrip("#"), 16) for k in ("carte_active", "carte_inactive"))
+        PARTIE = dict(privee=bool(m.get("privee")), bouton=sc(m["bouton_clic"]),
+                      cartes={"privee": sc(m["carte_privee"]), "ouverte": sc(m["carte_ouverte"])},
+                      active=act, inactive=inact, clics={"privee": sc(m["privee_clic"]), "ouverte": sc(m["ouverte_clic"])})
+    e = cfg.get("encouragements", {})
+    VIP_BADGE = (str((Path(path).parent / e.get("badge_vip", "ressources/badge_vip.png")).resolve()),
+                 (round(8 * sx), round(12 * sy), round(40 * sx), round(34 * sy)))
+
     # encouragements automatiques à un ami
     global ENC
-    e = cfg.get("encouragements", {})
     ENC = {}
     if e.get("actif") and e.get("ami", "").strip():
         bt = e["bouton"]
@@ -476,6 +491,8 @@ class Bot:
         self.seulement_encourager = False  # --encouragements-seulement : aucun parcours, juste les encouragements
         self.attente_annoncee = 0.0
         self.enc_max = 0  # --encouragements-max : arrêt après ce nombre d'envois (0 = sans limite)
+        self.mode_ok = False      # mode de la partie vérifié sur l'écran d'accueil
+        self.mode_retour = False  # déjà retourné à l'accueil pour le régler
         self.dernier_essai_plein_ecran = 0.0
         self.n_dehors = 0
         self.parcours_clique = 0.0  # moment de notre dernier clic sur la tuile Parcours
@@ -682,6 +699,33 @@ class Bot:
             self.log("niveau_change", f"écart {ecart:.2f} ({self.niveau_change}/2)")
         return self.niveau_change >= 2
 
+    def _mode_actif(self):
+        """Liste des modes ouverte : 'privee' / 'ouverte' selon la carte sur fond bleu vif ; None si fermée."""
+        c = PARTIE["cartes"]
+        for nom, autre in (("privee", "ouverte"), ("ouverte", "privee")):
+            if match((*c[nom], PARTIE["active"]), 15) and match((*c[autre], PARTIE["inactive"]), 15):
+                return nom
+        return None
+
+    def regler_mode(self):
+        """Écran d'accueil : met la partie en Ouverte ou Privée (Privée seulement avec un compte VIP)."""
+        self.mode_ok = True
+        voulu = "privee" if PARTIE["privee"] else "ouverte"
+        if voulu == "privee" and not self.est_vip():
+            self.log("partie_privee_impossible", "pas de badge VIP : la partie reste Ouverte")
+            voulu = "ouverte"
+        click(*PARTIE["bouton"])
+        if not self.wait_for(lambda: self._mode_actif() is not None, 3):
+            self.log("partie_echec", "la liste des modes ne s'est pas ouverte")
+            self.shot("partie_echec")
+            return
+        actif = self._mode_actif()
+        # cliquer sur un mode le choisit et referme la liste (sur le mode déjà actif : referme seulement)
+        self.click_until(PARTIE["clics"][voulu], lambda: self._mode_actif() is None, "mode_" + voulu, tries=3, wait=1.5)
+        self.log("partie", f"{'Privée' if voulu == 'privee' else 'Ouverte'}" + ("" if actif == voulu else
+                 f" (était {'Privée' if actif == 'privee' else 'Ouverte'})"))
+        time.sleep(0.5)
+
     def sortir_du_parcours(self, why: str):
         """Flèche → menu → Maison : retour à la liste des mondes."""
         click(*FLECHE)
@@ -833,8 +877,8 @@ class Bot:
         """Badge « VIP » sur l'avatar du joueur, en haut à gauche."""
         try:
             from PIL import Image, ImageChops, ImageGrab, ImageStat
-            ref = Image.open(ENC["badge_vip"]).convert("RGB")
-            vu = ImageGrab.grab(bbox=ENC["badge_boite"]).convert("RGB").resize(ref.size)
+            ref = Image.open(VIP_BADGE[0]).convert("RGB")
+            vu = ImageGrab.grab(bbox=VIP_BADGE[1]).convert("RGB").resize(ref.size)
             return sum(ImageStat.Stat(ImageChops.difference(vu, ref)).mean) / 3 <= 30
         except Exception as e:
             self.log("vip_inconnu", repr(e)[:120])
@@ -1187,6 +1231,11 @@ class Bot:
             elif self._panneau_ouvert():  # panneau Amis resté ouvert par-dessus la liste
                 self.log("navigation", "panneau sur la liste")
                 click(*NAV["PANNEAU"][1]); time.sleep(1.2)
+            elif PARTIE.get("privee") and not self.mode_ok and not self.mode_retour and not self.seulement_encourager:
+                # partie privée demandée : le mode se choisit sur l'écran d'accueil, on y retourne une fois
+                self.mode_retour = True
+                self.log("navigation", "retour à l'accueil pour mettre la partie en Privée")
+                click(*FLECHE); time.sleep(1.5)
             elif self.a_preparer:
                 self.a_preparer = False
                 if not self.preparer_mondes():
@@ -1214,6 +1263,8 @@ class Bot:
         elif st in ("COMPTE", "PARCOURS"):
             self.tour()
         elif st == "ACCUEIL":
+            if PARTIE and not self.mode_ok:
+                self.regler_mode()
             self.log("accueil", "clic sur Parcours")
             self.parcours_clique = time.time()
             self.click_until(ACCUEIL_CLIC, lambda: detect() != "ACCUEIL", "parcours_accueil", tries=3, wait=4)
