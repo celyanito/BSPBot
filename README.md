@@ -35,7 +35,7 @@ Si la préparation échoue (monde introuvable, écran inattendu), le bot s'arrê
 
 ## 4. Lancer
 
-Double-clique sur **`lancer.bat`** et accepte la demande « administrateur ». Une console de commandes s'ouvre :
+Double-clique sur **`lancer.bat`** et accepte la demande « administrateur ». Une console de commandes s'ouvre, avec les réglages actuels en vert (pendant la frappe : commande en vert, choix en bleu, Tab complète, ↑/↓ rappellent les commandes précédentes) :
 
 | Commande | Effet |
 |---|---|
@@ -45,7 +45,7 @@ Double-clique sur **`lancer.bat`** et accepte la demande « administrateur ». U
 | `encouragements oui` / `non` | active ou coupe les encouragements |
 | `recompenses oui` / `non` | Legacy : récupère les récompenses |
 | `tours <n>` | tours par monde (3 = règle de trois) |
-| `lancer [minutes]` | démarre le bot (F9 ramène à la console) |
+| `lancer [niveau] [minutes]` | démarre le bot (F9 ramène à la console) ; `niveau` = s'arrête au passage du niveau suivant |
 | `preparer` | met seulement les mondes dans « Joués Récemment » |
 
 Les choix sont enregistrés dans `config.local.json` / `config.legacy.local.json`, jamais partagés. `creer_raccourci.ps1` crée un raccourci « BSPBot » sur le Bureau.

@@ -469,6 +469,8 @@ class Bot:
         self.a_preparer = preparer and bool(MONDES)
         self.rec_prochain = 0.0  # prochaine visite des récompenses (0 = dès que possible)
         self.etat_trace = None
+        self.jusqu_niveau = False  # --niveau : s'arrête au passage du niveau suivant
+        self.ref_niveau, self.niveau_change = None, 0
         self.dernier_monde = None  # index dans MONDES du dernier monde où on est entré (alternance par vignette)
         self.seulement_preparer = False
         self.dernier_essai_plein_ecran = 0.0
@@ -649,7 +651,41 @@ class Bot:
             self.shot(f"mort{self.stats['morts']}")
             self.echec("mort")
 
+    def _masque_niveau(self):
+        """Pixels blancs du nombre de l'étoile de gauche (niveau actuel) sur « Tu reçois », à mi-résolution."""
+        from PIL import ImageGrab
+        x0, y0, x1, y1 = (round(380 * ECRAN_W / 1920), round(640 * ECRAN_H / 1080),
+                          round(500 * ECRAN_W / 1920), round(750 * ECRAN_H / 1080))
+        im = ImageGrab.grab(bbox=(x0, y0, x1, y1)).convert("RGB").resize((60, 55))
+        return {(x, y) for x in range(60) for y in range(55) if min(im.getpixel((x, y))) > 225}
+
+    def niveau_atteint(self) -> bool:
+        """--niveau : vrai quand le nombre du niveau actuel a changé sur deux « Tu reçois » d'affilée.
+        Mesuré sur 382 captures : écart ≤ 0,15 sans changement (confettis), ≥ 0,36 au passage de niveau."""
+        if not self.jusqu_niveau:
+            return False
+        try:
+            m = self._masque_niveau()
+        except Exception as e:
+            self.log("niveau_err", repr(e))
+            return False
+        if self.ref_niveau is None:
+            self.ref_niveau = m
+            self.log("niveau_reference", f"{len(m)} pixels")
+            return False
+        ecart = len(m ^ self.ref_niveau) / max(len(self.ref_niveau), 1)
+        self.niveau_change = self.niveau_change + 1 if ecart > 0.25 else 0
+        if self.niveau_change:
+            self.log("niveau_change", f"écart {ecart:.2f} ({self.niveau_change}/2)")
+        return self.niveau_change >= 2
+
     def after_recois(self):
+        if self.niveau_atteint():
+            self.log("niveau_atteint", f"après {self.stats['tours']} tours : arrêt demandé (--niveau)")
+            self.shot("niveau_atteint")
+            kernel32.Beep(900, 150); kernel32.Beep(1200, 300)
+            self.keys.stop = True
+            return
         if self.tours_monde >= self.tours_par_monde:
             if self.stats["tours"] % 30 < self.tours_par_monde:
                 self.shot(f"xp_{self.stats['tours']}")  # trace de l'XP de temps en temps
@@ -1262,6 +1298,7 @@ def main():
     ap.add_argument("--config", default=str(CONFIG_DEFAUT), help="fichier de réglages")
     ap.add_argument("--out", default=None, help="dossier des journaux")
     ap.add_argument("--trace", action="store_true", help="journalise chaque écran et étape de navigation")
+    ap.add_argument("--niveau", action="store_true", help="s'arrête dès le passage au niveau suivant")
     ap.add_argument("--sans-preparation", action="store_true",
                     help="ne pas vérifier / ajouter les deux mondes dans « Joués Récemment » au démarrage")
     ap.add_argument("--preparer-seulement", action="store_true",
@@ -1276,6 +1313,7 @@ def main():
     print(f"journaux : {base}", flush=True)
     bot = Bot(base, tours, preparer=not a.sans_preparation or a.preparer_seulement)
     bot.seulement_preparer = a.preparer_seulement
+    bot.jusqu_niveau = a.niveau
     bot.run(a.minutes)
 
 
