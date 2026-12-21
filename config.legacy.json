@@ -319,6 +319,35 @@
       "y": 600,
       "note": "tuile Choisir du sous-menu (après Parcours : mène à la liste des mondes)"
     },
+    "choisir_seul_haut_gauche": {
+      "x": 820,
+      "y": 470,
+      "couleur": "#359EF8",
+      "note": "menu Parcours à une seule tuile Choisir (au centre) : fond haut gauche de la tuile"
+    },
+    "choisir_seul_haut_droite": {
+      "x": 1090,
+      "y": 470,
+      "couleur": "#359EF8",
+      "note": "tuile Choisir seule : fond haut droit"
+    },
+    "choisir_seul_bas_gauche": {
+      "x": 820,
+      "y": 740,
+      "couleur": "#297ABF",
+      "note": "tuile Choisir seule : bandeau du bas, gauche"
+    },
+    "choisir_seul_bas_droite": {
+      "x": 1090,
+      "y": 740,
+      "couleur": "#297ABF",
+      "note": "tuile Choisir seule : bandeau du bas, droite"
+    },
+    "choisir_seul_clic": {
+      "x": 954,
+      "y": 600,
+      "note": "clic sur la tuile Choisir seule (mène à la liste des mondes)"
+    },
     "dehors_1_clic": {
       "x": 1700,
       "y": 700,

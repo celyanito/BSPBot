@@ -365,6 +365,9 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     NAV["TIROIR"] = groupe(("tiroir_x_fond", "tiroir_barre"), "tiroir_x_clic")
     NAV["SOUS_MENU"] = groupe(("sous_menu2_gauche", "sous_menu2_droite", "sous_menu2_triangle"), "dehors_1_clic")
     NAV["SOUS_MENU1"] = groupe(("sous_menu1_gauche", "sous_menu1_droite", "sous_menu1_triangle"), "dehors_1_clic")
+    # menu « Parcours » réduit à la seule tuile Choisir, au centre (vu sur Legacy le 21/12) : toujours la bonne
+    NAV["CHOISIR_SEUL"] = groupe(("choisir_seul_haut_gauche", "choisir_seul_haut_droite", "choisir_seul_bas_gauche",
+                                  "choisir_seul_bas_droite"), "choisir_seul_clic")
     DEHORS[:] = [clic(n) for n in ("dehors_1_clic", "dehors_2_clic") if n in pts] + [VIDE]
     global CHOISIR_CLIC
     CHOISIR_CLIC = clic("sous_menu_choisir_clic") if "sous_menu_choisir_clic" in pts else None
@@ -1335,6 +1338,9 @@ class Bot:
             self.parcours_clique = 0.0
             self.log("navigation", "parcours : Choisir")
             self.click_until(CHOISIR_CLIC, lambda: detect() != "SOUS_MENU", "choisir", tries=3, wait=4)
+        elif st == "CHOISIR_SEUL" and NAV["SOUS_MENU"][0] and any(match(q, 20) for q in NAV["SOUS_MENU"][0][:2]):
+            # une tuile à gauche ou à droite = menu Entraînement / Rapide / Choisir (la tuile du centre est Rapide)
+            time.sleep(0.5)
         elif st in NAV:
             # place 3D → Joue ; panneau / tiroir → croix ; sous-menu Rapide/Choisir → clic à côté
             self.stats["hors_parcours"] += 1
