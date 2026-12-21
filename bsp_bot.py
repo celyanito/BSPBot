@@ -448,7 +448,8 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     g = cfg.get("grille", {})
     GRILLE = dict(x0=g.get("x0", 16) * sx, pas_x=g.get("pas_x", 318) * sx, larg=302 * sx, haut=295 * sy,
                   y_a_moi=g.get("y_a_moi", 307) * sy, y_recherche=g.get("y_recherche", 311) * sy,
-                  colonnes=int(g.get("colonnes", 6)), seuil=float(g.get("seuil", 25)), sx=sx, sy=sy)
+                  colonnes=int(g.get("colonnes", 6)), seuil=float(g.get("seuil", 25)), sx=sx, sy=sy,
+                  titre_boite=g.get("titre_boite"), seuil_titre=float(g.get("seuil_titre", 0.3)))
     if MONDES:
         RECHERCHER_CLIC, CHAMP_CLIC = clic("onglet_rechercher_clic"), clic("champ_recherche_clic")
         LOUPE_CLIC, EFFACER, EFFACER_CLIC = clic("bouton_recherche_clic"), pt("bouton_effacer"), clic("bouton_effacer_clic")
@@ -1082,6 +1083,7 @@ class Bot:
         from PIL import ImageGrab
         g = GRILLE
         ecran = ImageGrab.grab(bbox=(0, 0, ECRAN_W, ECRAN_H)).convert("RGB")
+        self._ecran_rangee = (ecran, y_haut)  # gardé pour lire les titres si une vignette ne charge pas
         cartes = []
         for i in range(g["colonnes"]):
             x = g["x0"] + g["pas_x"] * i
@@ -1103,6 +1105,45 @@ class Bot:
             ecarts = [min(sum(ImageStat.Stat(ImageChops.difference(e, r)).mean) / 3 for e in essais) for r in refs]
             j = min(range(len(refs)), key=lambda k: ecarts[k])
             res.append(j if ecarts[j] <= GRILLE["seuil"] else None)
+        if None in res and GRILLE["titre_boite"] and all(m.get("titre") for m in MONDES):
+            # vignette pas chargée (fond bleu vide ou gros « ? ») : on lit le titre de la carte
+            par_titre = self._reconnaitre_titres(*self._ecran_rangee)
+            res = [r if r is not None else par_titre[i] for i, r in enumerate(res)]
+        return res
+
+    @staticmethod
+    def _masque_titre(img) -> set:
+        """Pixels blancs du texte, à demi-résolution (tolère les petites différences de rendu)."""
+        from PIL import Image
+        c = img.convert("RGB").resize((max(1, img.width // 2), max(1, img.height // 2)), Image.BILINEAR)
+        return {(i, j) for i in range(c.width) for j in range(c.height) if min(c.getpixel((i, j))) > 200}
+
+    def _reconnaitre_titres(self, ecran, y_haut: float) -> list:
+        """Pour chaque carte de la rangée : index du monde dont le titre correspond, ou None."""
+        from PIL import Image
+        g = GRILLE
+        bx0, by0, bx1, by1 = g["titre_boite"]
+        refs = []
+        for m in MONDES:
+            r = Image.open(m["titre"]).convert("L")
+            refs.append({(i, j) for i in range(r.width) for j in range(r.height) if r.getpixel((i, j)) > 127})
+        res = []
+        for k in range(g["colonnes"]):
+            x = g["x0"] + g["pas_x"] * k
+            # la boîte est en pixels 1920x1080 : ramenée à l'écran puis à la taille 1920x1080 avant le masque
+            boite = (round(x + bx0 * g["sx"]), round(y_haut + by0 * g["sy"]),
+                     round(x + bx1 * g["sx"]), round(y_haut + by1 * g["sy"]))
+            vu = self._masque_titre(ecran.crop(boite).resize((bx1 - bx0, by1 - by0)))
+            meilleur, j_meilleur = 1.0, None
+            for j, ref in enumerate(refs):
+                for dx in range(-3, 4):
+                    for dy in range(-2, 3):
+                        rr = {(i + dx, jj + dy) for i, jj in ref}
+                        u = len(vu | rr)
+                        e = len(vu ^ rr) / u if u else 1.0
+                        if e < meilleur:
+                            meilleur, j_meilleur = e, j
+            res.append(j_meilleur if meilleur <= g["seuil_titre"] else None)
         return res
 
     def _cliquer_carte(self, i: int, y_haut: float):

@@ -15,23 +15,27 @@
       "nom": "dokoncz MIKUS UWU!",
       "createur": "Mikalo26",
       "recherche": "dokoncz",
-      "vignette": "mondes/legacy_dokoncz.png"
+      "vignette": "mondes/legacy_dokoncz.png",
+      "titre": "mondes/legacy_dokoncz_titre.png"
     },
     {
       "nom": "Ile razy miałeś Vip'a",
       "createur": "arita1",
       "recherche": "ile razy",
-      "vignette": "mondes/legacy_ile_razy.png"
+      "vignette": "mondes/legacy_ile_razy.png",
+      "titre": "mondes/legacy_ile_razy_titre.png"
     }
   ],
   "grille": {
-    "_aide": "Cartes de mondes : x de la 1re carte, écart entre deux cartes, haut des cartes dans À Moi et dans les résultats de recherche. seuil = écart max pour reconnaître une vignette.",
+    "_aide": "Cartes de mondes : x de la 1re carte, écart entre deux cartes, haut des cartes dans À Moi et dans les résultats de recherche. seuil = écart max pour reconnaître une vignette. titre_boite / seuil_titre : si la vignette ne charge pas (fond bleu vide ou gros « ? », fréquent sur Legacy), le bot reconnaît le monde à la forme de son titre (pixels blancs du texte, comparés à l'image « titre » du monde ; 0 = identique, 1 = rien en commun).",
     "x0": 16,
     "pas_x": 294,
     "y_a_moi": 274,
     "y_recherche": 352,
     "colonnes": 6,
-    "seuil": 25
+    "seuil": 25,
+    "titre_boite": [6, 14, 276, 38],
+    "seuil_titre": 0.3
   },
   "_aide_partie": "Mode de la partie, choisi en bas à gauche de l'écran « À quoi veux-tu jouer ? » avant de cliquer sur Parcours : Ouverte (n'importe qui peut rejoindre) ou Privée (VIP seulement, tes amis viennent si tu les invites). Le bot ouvre la liste, lit le mode actif (fond bleu vif) et clique sur celui demandé ; la liste se ferme toute seule. Sans badge VIP, il ne clique jamais sur Privée. Relevé le 21/12/2026.",
   "partie": {"privee": false, "bouton_clic": [240, 1030], "carte_privee": [300, 800], "carte_ouverte": [300, 1000],
