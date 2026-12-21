@@ -29,7 +29,7 @@
     "x0": 16,
     "pas_x": 294,
     "y_a_moi": 274,
-    "y_recherche": 274,
+    "y_recherche": 352,
     "colonnes": 6,
     "seuil": 25
   },
@@ -46,6 +46,7 @@
     },
     "reessai_s": 120,
     "badge_vip": "ressources/badge_vip_legacy.png",
+    "badge_boite": [26, 55, 92, 80],
     "bouton": {
       "_aide": "Legacy : bouton Encourage de la fiche (une seule position). rayure = fond du bouton, bleu vif (disponible) ou bleu terne (grisé après l'envoi) ; fond_actif = bleu vif.",
       "centres_x": [

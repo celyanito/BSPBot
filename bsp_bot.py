@@ -380,8 +380,9 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
                       cartes={"privee": sc(m["carte_privee"]), "ouverte": sc(m["carte_ouverte"])},
                       active=act, inactive=inact, clics={"privee": sc(m["privee_clic"]), "ouverte": sc(m["ouverte_clic"])})
     e = cfg.get("encouragements", {})
+    bx0, by0, bx1, by1 = e.get("badge_boite", [8, 12, 40, 34])  # zone du badge VIP (plus grand sur Legacy)
     VIP_BADGE = (str((Path(path).parent / e.get("badge_vip", "ressources/badge_vip.png")).resolve()),
-                 (round(8 * sx), round(12 * sy), round(40 * sx), round(34 * sy)))
+                 (round(bx0 * sx), round(by0 * sy), round(bx1 * sx), round(by1 * sy)))
 
     # encouragements automatiques à un ami
     global ENC
@@ -395,8 +396,6 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
             ami=e["ami"].strip(),
             attente_vip=float(att.get("vip", 0)) * 60, attente_non_vip=float(att.get("non_vip", 0)) * 60,
             reessai=max(30.0, float(e.get("reessai_s", 120))),
-            badge_vip=str((Path(path).parent / e.get("badge_vip", "ressources/badge_vip.png")).resolve()),
-            badge_boite=(round(8 * sx), round(12 * sy), round(40 * sx), round(34 * sy)),
             icone=clic("amis_icone_clic"), onglet=clic("amis_recherche_clic"), champ=clic("amis_champ_clic"),
             champ_blanc=pt("amis_champ_blanc"), loupe=clic("amis_loupe_clic"), resultat=clic("amis_resultat_clic"),
             resultat_vide=[(x0 + round(dx * sx), y0 + round(dy * sy), c0)
@@ -1197,7 +1196,7 @@ class Bot:
             if pr["corrections"] >= 2:
                 break
             pr["corrections"] += 1
-            pr["rejoint"], pr["actualise"] = True, False
+            pr["rejoint"], pr["actualise"] = False, False
             # 1er déjà bon → on ajoute seulement l'autre ; sinon les deux (le dernier rejoint passe 1er)
             if tete[0] is not None:
                 a_faire = [m for k, m in enumerate(MONDES) if k != tete[0]]
@@ -1206,6 +1205,7 @@ class Bot:
             for m in a_faire:
                 if not self.rejoindre(m):
                     break
+                pr["rejoint"] = True  # entré puis ressorti : il doit apparaître dans « Joués Récemment »
         self.log("preparation_echec", "les mondes ne sont pas en tête de « Joués Récemment »")
         self.shot("preparation_echec")
         return False
