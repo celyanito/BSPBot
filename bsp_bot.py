@@ -285,6 +285,7 @@ ECRAN_W, ECRAN_H = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)  # éc
 CONFIG_DEFAUT = Path(__file__).with_name("config.json")
 CLASSE = ""         # classe de la fenêtre du jeu (vide = titre seul)
 ECHAP_PLEIN_ECRAN = True
+ALTERNER_VIGNETTES = False
 ENC: dict = {}      # encouragements automatiques (vide = désactivé)
 ETAT_ENC = Path(__file__).with_name("etat_encouragements.json")
 NAV: dict = {}      # écrans hors parcours : nom → (signature, clic de sortie), dans l'ordre de priorité
@@ -305,7 +306,7 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     global POPUP, AMOI, AMOI_CLIC, CARTE2, JOUE, PARTEZ, MARQUES, SOCLE, SUIVANT, SUIVANT_PANNEAU
     global SUIVANT_PANNEAU_CLIC, REJOUER, MAISON, FLECHE, FLECHE_FOND, ENGRENAGE, RECOMMENCER
     global MENU_FOND, MENU_MAISON, MENU_MAISON_CLIC, VIDE, ECHECS_AVANT_SORTIE, TITRE, MOUVEMENT
-    global CONNEXION, CONNEXION_CLIC, CLASSE, ECHAP_PLEIN_ECRAN, TOL_PLUS
+    global CONNEXION, CONNEXION_CLIC, CLASSE, ECHAP_PLEIN_ECRAN, TOL_PLUS, ALTERNER_VIGNETTES
     global MONDES, GRILLE, RECHERCHER_CLIC, CHAMP_CLIC, LOUPE_CLIC, EFFACER, EFFACER_CLIC
     global ACCUEIL, ACCUEIL_CLIC
     cfg = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -389,6 +390,7 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     TITRE = cfg.get("titre_fenetre", "BlockStarPlanet")
     CLASSE = cfg.get("classe_fenetre", "")
     TOL_PLUS = int(cfg.get("tolerance_plus", 0))
+    ALTERNER_VIGNETTES = bool(cfg.get("alterner_par_vignette", False))
     # BSP Legacy (Adobe AIR) : Échap ne bascule pas le plein écran comme sur Unity
     ECHAP_PLEIN_ECRAN = bool(cfg.get("echap_plein_ecran", True))
 
@@ -451,6 +453,7 @@ def detect() -> str:
 class Bot:
     def __init__(self, folder: Path, tours_par_monde: int, preparer: bool = True):
         self.a_preparer = preparer and bool(MONDES)
+        self.dernier_monde = None  # index dans MONDES du dernier monde où on est entré (alternance par vignette)
         self.seulement_preparer = False
         self.dernier_essai_plein_ecran = 0.0
         self.n_dehors = 0
@@ -659,14 +662,31 @@ class Bot:
             self.log("pas_de_carte2")
             return
         time.sleep(0.3)  # les vignettes finissent de se placer
-        if not self.click_until(CARTE2[:2], lambda: match(JOUE, 6), "carte2", tries=3, wait=3):
+        xy, monde = CARTE2[:2], ""
+        if ALTERNER_VIGNETTES and MONDES:
+            # BSP Legacy : « Joués Récemment » ne se réordonne pas après une partie, la 2e carte serait
+            # toujours le même monde (XP divisée par 2 après 3 tours) → on vise l'autre monde par sa vignette
+            for _ in range(4):  # vignettes parfois lentes à charger
+                res = self._reconnaitre(self._vignettes(GRILLE["y_a_moi"]))
+                cibles = [j for j in range(len(MONDES)) if j in res and j != self.dernier_monde]
+                if cibles:
+                    break
+                time.sleep(0.8)
+            if cibles:
+                g, i = GRILLE, res.index(cibles[0])
+                xy = (round(g["x0"] + g["pas_x"] * i + g["larg"] / 2), round(g["y_a_moi"] + g["haut"] / 2))
+                self.dernier_monde, monde = cibles[0], MONDES[cibles[0]]["nom"]
+            else:
+                self.log("alternance_inconnue", f"vignettes reconnues : {res}")
+                self.shot("alternance_inconnue")
+        if not self.click_until(xy, lambda: match(JOUE, 6), "carte", tries=3, wait=3):
             self.log("pas_de_joue")
             return
         if not self.click_until(JOUE[:2], lambda: not match(JOUE, 6), "joue", tries=3, wait=2):
             return
         self.tours_monde = 0
         self.stats["entrees"] += 1
-        self.log("entree", f"monde n°{self.stats['entrees']}")
+        self.log("entree", f"monde n°{self.stats['entrees']}" + (f" : {monde}" if monde else ""))
 
     # -- plein écran
     def assurer_plein_ecran(self, prendre_focus: bool) -> bool:

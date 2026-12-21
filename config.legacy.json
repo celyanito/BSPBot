@@ -397,5 +397,6 @@
   },
   "classe_fenetre": "ApolloRuntimeContentWindow",
   "echap_plein_ecran": false,
-  "tolerance_plus": 12
+  "tolerance_plus": 12,
+  "alterner_par_vignette": true
 }
