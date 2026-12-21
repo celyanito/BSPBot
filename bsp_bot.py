@@ -475,6 +475,7 @@ class Bot:
         self.seulement_preparer = False
         self.seulement_encourager = False  # --encouragements-seulement : aucun parcours, juste les encouragements
         self.attente_annoncee = 0.0
+        self.enc_max = 0  # --encouragements-max : arrêt après ce nombre d'envois (0 = sans limite)
         self.dernier_essai_plein_ecran = 0.0
         self.n_dehors = 0
         self.parcours_clique = 0.0  # moment de notre dernier clic sur la tuile Parcours
@@ -1197,6 +1198,11 @@ class Bot:
                     self.keys.stop = True
             elif self.encouragement_du():
                 self.encourager()  # entre deux séries de tours, sur la liste des mondes
+                if self.enc_max and self.stats.get("encouragements", 0) >= self.enc_max:
+                    # arrêt seulement maintenant : la fiche de l'ami est refermée
+                    self.log("encouragements_termines", f"{self.enc_max} envoyés : arrêt")
+                    kernel32.Beep(900, 150); kernel32.Beep(1200, 300)
+                    self.keys.stop = True
             elif REC and time.time() >= self.rec_prochain:
                 self.recuperer_recompenses()
             elif self.seulement_encourager:
@@ -1331,6 +1337,7 @@ def main():
     ap.add_argument("--niveau", action="store_true", help="s'arrête dès le passage au niveau suivant")
     ap.add_argument("--encouragements-seulement", action="store_true",
                     help="ne fait aucun parcours : reste sur la liste des mondes et envoie les encouragements")
+    ap.add_argument("--encouragements-max", type=int, default=0, help="s'arrête après ce nombre d'encouragements envoyés")
     ap.add_argument("--sans-preparation", action="store_true",
                     help="ne pas vérifier / ajouter les deux mondes dans « Joués Récemment » au démarrage")
     ap.add_argument("--preparer-seulement", action="store_true",
@@ -1348,6 +1355,7 @@ def main():
         sys.exit(2)
     bot = Bot(base, tours, preparer=(not a.sans_preparation or a.preparer_seulement) and not a.encouragements_seulement)
     bot.seulement_encourager = a.encouragements_seulement
+    bot.enc_max = max(0, a.encouragements_max)
     bot.seulement_preparer = a.preparer_seulement
     bot.jusqu_niveau = a.niveau
     bot.run(a.minutes)

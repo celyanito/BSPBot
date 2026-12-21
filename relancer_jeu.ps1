@@ -43,6 +43,7 @@ $options = @()
 foreach ($o in '--encouragements-seulement', '--niveau') {
     if ($procs | Where-Object { $_.CommandLine -like "*$o*" }) { $options += $o }
 }
+$maxi = ($procs | ForEach-Object { if ($_.CommandLine -match '--encouragements-max\s+(\d+)') { [int]$Matches[1] } } | Select-Object -First 1)
 if (-not $procs -and -not $Forcer) { Write-Journal 'bot arrêté : rien à faire'; exit 0 }
 
 $run = Get-ChildItem $runs -Directory | Where-Object { $_.Name -notmatch $horsUnity -and (Test-Path (Join-Path $_.FullName 'events.csv')) } |
@@ -67,6 +68,12 @@ if ($procs -and $run) {
 }
 foreach ($p in @(Get-BotProcess)) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
 Write-Journal "bot arrêté ($($run.Name))"
+if ($maxi) {
+    # quantité d'encouragements demandée : on ne relance que pour ceux qui restent à envoyer
+    $envoyes = @(Select-String -Path (Join-Path $run.FullName 'events.csv') -Pattern ',encouragement_envoye,').Count
+    if ($maxi - $envoyes -le 0) { Write-Journal "les $maxi encouragements sont envoyés : pas de relance du bot" ; $options = $null; $fini = $true }
+    else { $options += @('--encouragements-max', ($maxi - $envoyes)) }
+}
 
 # même nom d'exécutable pour BSP Legacy : on ne ferme que BSP Unity
 Get-Process BlockStarPlanet -ErrorAction SilentlyContinue | Where-Object { $_.Path -notlike '*Legacy*' } | Stop-Process -Force
@@ -80,6 +87,8 @@ while (-not $g -and (Get-Date) -lt $fin)
 if (-not $g) { Write-Journal 'ERREUR : le jeu ne s''est pas ouvert en 5 min'; exit 1 }
 Write-Journal "jeu relancé (pid $($g.Id)), chargement..."
 Start-Sleep 60
+
+if ($fini) { exit 0 }
 
 # 4. Nouveau bot : il part de l'écran d'accueil, remet le plein écran et vérifie les mondes
 $nom = 'auto_' + (Get-Date -Format 'MMdd_HHmmss')

@@ -125,7 +125,7 @@ class Console(cmd.Cmd):
             ("recompenses", rec[0], rec[1]),
             ("tours", f"{VERT}{GRAS}{tours}{FIN} {BLEU}<n>{FIN}", "tours par monde (3 = règle de trois)"),
             ("lancer", f"{BLEU}[niveau] [minutes]{FIN}", "démarre le bot ; niveau = s'arrête au niveau suivant"),
-            ("lancer", f"{BLEU}encouragements{FIN}", "aucun parcours : envoie seulement les encouragements"),
+            ("lancer", f"{BLEU}encouragements [nombre]{FIN}", "aucun parcours : envoie seulement les encouragements"),
             ("preparer", "", "met seulement les mondes dans « Joués Récemment »"),
             ("aide", "", "réaffiche cet écran"),
             ("quitter", "", "ferme la console"),
@@ -355,29 +355,45 @@ class Console(cmd.Cmd):
         print(f"\n  {JAUNE}Bot arrêté.{FIN} Tape {VERT}lancer{FIN} pour repartir, {VERT}config{FIN} pour les réglages.")
 
     def do_lancer(self, arg):
-        """lancer [niveau] [minutes] : démarre le bot"""
-        extra = []
-        for mot in arg.split():
-            if mot.lower() == "niveau":
+        """lancer [niveau] [minutes] | lancer encouragements [nombre] : démarre le bot"""
+        mots = [m.lower() for m in arg.split()]
+        enc = any(m in ("encouragements", "encouragement", "enc") for m in mots)
+        extra, nombres = [], []
+        for mot in mots:
+            if mot == "niveau":
                 extra.append("--niveau")
-                continue
-            if mot.lower() in ("encouragements", "encouragement", "enc"):
-                e = self.cfg().get("encouragements", {})
-                if not (e.get("actif") and e.get("ami")):
-                    print(f"  {ROUGE}Aucun ami à encourager.{FIN} Choisis-le : {VERT}ami{FIN} {BLEU}<pseudo>{FIN}")
+            elif mot in ("encouragements", "encouragement", "enc"):
+                pass
+            else:
+                try:
+                    nombres.append(float(mot.replace(",", ".")))
+                except ValueError:
+                    print(f"  Exemples : {VERT}lancer{FIN}   {VERT}lancer{FIN} {BLEU}niveau{FIN}   {VERT}lancer{FIN} {BLEU}90{FIN} "
+                          f"{GRIS}(minutes){FIN}   {VERT}lancer{FIN} {BLEU}encouragements 10{FIN} {GRIS}(nombre){FIN}")
                     return
-                extra.append("--encouragements-seulement")
-                continue
-            try:
-                extra += ["--minutes", str(float(mot.replace(",", ".")))]
-            except ValueError:
-                print(f"  Exemples : {VERT}lancer{FIN}   {VERT}lancer{FIN} {BLEU}niveau{FIN}   {VERT}lancer{FIN} {BLEU}90{FIN} "
-                      f"{GRIS}(minutes){FIN}   {VERT}lancer{FIN} {BLEU}encouragements{FIN}")
+        if len(nombres) > 1:
+            print(f"  {ROUGE}Un seul nombre à la fois.{FIN}")
+            return
+        if enc:
+            e = self.cfg().get("encouragements", {})
+            if not (e.get("actif") and e.get("ami")):
+                print(f"  {ROUGE}Aucun ami à encourager.{FIN} Choisis-le : {VERT}ami{FIN} {BLEU}<pseudo>{FIN}")
                 return
-        if "--encouragements-seulement" in extra:
-            print(f"  {GRIS}Aucun parcours : le bot reste sur la liste des mondes et envoie les encouragements.{FIN}")
-        if "--niveau" in extra and "--encouragements-seulement" not in extra:
-            print(f"  {GRIS}Le bot s'arrêtera dès que l'étoile du niveau actuel change sur « Tu reçois ».{FIN}")
+            extra = ["--encouragements-seulement"]  # niveau n'a pas de sens sans parcours
+            quoi = "les encouragements"
+            if nombres:
+                n = int(nombres[0])
+                if n < 1:
+                    print(f"  {ROUGE}Le nombre d'encouragements doit être au moins 1.{FIN}")
+                    return
+                extra += ["--encouragements-max", str(n)]
+                quoi = f"{BLEU}{n}{FIN}{GRIS} encouragement{'s' if n > 1 else ''} à {e['ami']}, puis s'arrête"
+            print(f"  {GRIS}Aucun parcours : le bot reste sur la liste des mondes et envoie {quoi}.{FIN}")
+        else:
+            if nombres:
+                extra += ["--minutes", str(nombres[0])]
+            if "--niveau" in extra:
+                print(f"  {GRIS}Le bot s'arrêtera dès que l'étoile du niveau actuel change sur « Tu reçois ».{FIN}")
         self._bot(extra)
 
     def complete_lancer(self, text, *_):
