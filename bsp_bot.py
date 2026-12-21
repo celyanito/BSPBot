@@ -504,6 +504,7 @@ class Bot:
         self.attente_annoncee = 0.0
         self.enc_max = 0  # --encouragements-max : arrêt après ce nombre d'envois (0 = sans limite)
         self.mode_ok = False      # mode de la partie vérifié (accueil ou liste des mondes)
+        self.partie_privee = False  # partie Privée en cours : Joue demande ensuite Parcours / Tchat / Bataille
         self.prep = dict(corrections=0, rejoint=False, actualise=False)
         self.dernier_essai_plein_ecran = 0.0
         self.n_dehors = 0
@@ -722,13 +723,30 @@ class Bot:
 
     def cliquer_joue(self) -> bool:
         """Clic sur Joue (fiche du monde). En partie Privée, le jeu demande ensuite Parcours / Tchat / Bataille :
-        on choisit Parcours (le bouton Joue reste visible derrière, il ne faut pas recliquer dessus)."""
-        if not self.click_until(JOUE[:2], lambda: not match(JOUE, 6) or self._choix_jeu(), "joue", tries=3, wait=2):
-            return False
-        if self._choix_jeu() or (match(JOUE, 6) and self.wait_for(self._choix_jeu, 1.0)):
-            self.log("navigation", "partie privée : choix Parcours")
-            return self.click_until(CHOIX_JEU[1], lambda: not self._choix_jeu(), "choix_parcours", tries=3, wait=3)
-        return True
+        on choisit Parcours. Le voile sombre de cet écran change la couleur de Joue avant que les tuiles aient
+        fini d'apparaître : on attend donc l'écran de choix (jusqu'à 4 s) au lieu de conclure tout de suite."""
+        if not (CHOIX_JEU and self.partie_privee):
+            if self._choix_jeu():  # déjà dessus
+                return self._choisir_parcours()
+            return self.click_until(JOUE[:2], lambda: not match(JOUE, 6), "joue", tries=3, wait=2)
+        self.wait_for(lambda: match(JOUE, 6), 3)
+        time.sleep(0.5)  # la fiche finit de s'ouvrir : un clic pendant l'animation est ignoré
+        for essai in range(3):
+            if self._choix_jeu():
+                return self._choisir_parcours()
+            click(*JOUE[:2])
+            if self.wait_for(self._choix_jeu, 4):
+                time.sleep(0.4)  # fin de l'animation des tuiles
+                return self._choisir_parcours()
+            if not match(JOUE, 6):
+                return True  # fiche partie sans choix demandé : le monde charge
+            self.log("clic_repete", f"joue x{essai + 2}")
+        self.log("clic_sans_effet", "joue")
+        return False
+
+    def _choisir_parcours(self) -> bool:
+        self.log("navigation", "partie privée : choix Parcours")
+        return self.click_until(CHOIX_JEU[1], lambda: not self._choix_jeu(), "choix_parcours", tries=3, wait=3)
 
     def _mode_actif(self):
         """Liste des modes ouverte : 'privee' / 'ouverte' selon la carte sur fond bleu vif ; None si fermée."""
@@ -745,6 +763,7 @@ class Bot:
         if voulu == "privee" and not self.est_vip():
             self.log("partie_privee_impossible", "pas de badge VIP : la partie reste Ouverte")
             voulu = "ouverte"
+        self.partie_privee = voulu == "privee"
         click(*PARTIE["bouton"])
         if not self.wait_for(lambda: self._mode_actif() is not None, 3):
             self.log("partie_echec", "liste des modes pas reconnue")
@@ -1363,9 +1382,7 @@ class Bot:
             self.log("navigation", "parcours : Choisir")
             self.click_until(CHOISIR_CLIC, lambda: detect() != "SOUS_MENU", "choisir", tries=3, wait=4)
         elif st in NAV and self._choix_jeu():
-            # resté sur le choix du jeu d'une partie privée (après Joue) : Parcours
-            self.log("navigation", "partie privée : choix Parcours")
-            self.click_until(CHOIX_JEU[1], lambda: not self._choix_jeu(), "choix_parcours", tries=3, wait=3)
+            self._choisir_parcours()  # resté sur le choix du jeu d'une partie privée (après Joue)
         elif st == "CHOISIR_SEUL" and NAV["SOUS_MENU"][0] and any(match(q, 20) for q in NAV["SOUS_MENU"][0][:2]):
             # une tuile à gauche ou à droite = menu Entraînement / Rapide / Choisir (la tuile du centre est Rapide)
             time.sleep(0.5)
