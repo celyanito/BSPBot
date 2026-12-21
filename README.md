@@ -35,7 +35,22 @@ Si la préparation échoue (monde introuvable, écran inattendu), le bot s'arrê
 
 ## 4. Lancer
 
-Double-clique sur **`lancer.bat`** et accepte la demande « administrateur ». Ensuite, remets la fenêtre du jeu au premier plan : le bot attend tant que le jeu n'est pas la fenêtre active (tu peux donc aller sur une autre fenêtre pour le mettre en pause).
+Double-clique sur **`lancer.bat`** et accepte la demande « administrateur ». Une console de commandes s'ouvre :
+
+| Commande | Effet |
+|---|---|
+| `config` | affiche les réglages |
+| `version unity` / `version legacy` | choisit le jeu : BlockStarPlanet ou BlockStarPlanet Legacy (retenu pour la fois suivante) |
+| `ami <pseudo>` / `ami aucun` | ami à encourager |
+| `encouragements oui` / `non` | active ou coupe les encouragements |
+| `recompenses oui` / `non` | Legacy : récupère les récompenses |
+| `tours <n>` | tours par monde (3 = règle de trois) |
+| `lancer [minutes]` | démarre le bot (F9 ramène à la console) |
+| `preparer` | met seulement les mondes dans « Joués Récemment » |
+
+Les choix sont enregistrés dans `config.local.json` / `config.legacy.local.json`, jamais partagés. `creer_raccourci.ps1` crée un raccourci « BSPBot » sur le Bureau.
+
+Après `lancer`, remets la fenêtre du jeu au premier plan : le bot attend tant que le jeu n'est pas la fenêtre active (tu peux donc aller sur une autre fenêtre pour le mettre en pause).
 
 | Touche | Effet |
 |---|---|
@@ -128,9 +143,11 @@ Suivi en direct dans un autre terminal : `python watch.py` (ajoute `nuit` pour n
 |---|---|
 | `bsp_bot.py` | le bot |
 | `config.json` | points de l'écran, couleurs, mouvement, les deux mondes, encouragements |
+| `config.legacy.json` | la même chose pour BlockStarPlanet Legacy (Adobe AIR) |
+| `console.py` | console de commandes (version, ami, réglages, lancement) |
 | `mondes/` | vignettes de référence des deux mondes |
 | `ressources/badge_vip.png` | badge VIP de référence (détection du compte VIP) |
 | `calibrer.py` | relever et vérifier les points |
-| `lancer.bat` | lancement en un double-clic |
+| `lancer.bat`, `creer_raccourci.ps1` | lancement en un double-clic, raccourci sur le Bureau |
 | `relancer_jeu.ps1`, `installer_relance.ps1` | relance automatique du jeu et du bot (tâche planifiée) |
 | `watch.py` | suivi en direct d'une session |

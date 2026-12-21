@@ -2,7 +2,8 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 
-rem Le jeu tourne souvent en administrateur : le bot doit l'être aussi, sinon Windows bloque ses clics.
+rem BSP (Unity) tourne en administrateur : le bot doit l'être aussi, sinon Windows bloque ses clics.
+rem La console (console.py) permet ensuite de choisir Unity ou Legacy, l'ami à encourager, etc.
 net session >nul 2>&1
 if errorlevel 1 (
     echo Demande des droits administrateur...
@@ -23,9 +24,4 @@ if errorlevel 1 (
 rem Pillow sert à reconnaître les mondes au démarrage et aux captures d'écran des anomalies.
 %PY% -c "import PIL" >nul 2>&1 || %PY% -m pip install --user pillow
 
-echo.
-echo BSPBot : mets BlockStarPlanet au premier plan, en plein écran, sur la liste des mondes.
-echo F8 = pause / reprise    F9 maintenue = arrêt
-echo.
-%PY% bsp_bot.py
-pause
+%PY% console.py

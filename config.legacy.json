@@ -35,27 +35,29 @@
   },
   "_aide_encouragements": "Encouragements automatiques (bouton Encourage de la fiche d'un joueur = cadeau d'XP). Le jeu impose un délai entre deux encouragements : 2 minutes pour un STAR VIP (« Oups ! … tu peux donner un Encouragement toutes les 2 minutes »), 1 heure pour un compte non VIP. Le bouton paraît disponible même pendant ce délai : c'est l'attente ci-dessous qui compte. Si le bot essaie trop tôt, le jeu affiche la fenêtre « Oups ! » : le bot la ferme en cliquant à côté (jamais sur ses boutons, dont « Devenir VIP » pour un compte non VIP) et note encouragement_trop_tot. Entre deux séries de tours, le bot ouvre la fiche de l'ami (panneau Amis › recherche) et clique sur Encourage seulement si le bouton est disponible (jamais sur un bouton grisé : le jeu proposerait d'acheter le VIP). attente_apres_envoi_min : minutes à attendre après un envoi avant de revérifier, selon que TON compte est VIP (détecté par le badge VIP de ton avatar) ; 0 = réessayer dès reessai_s. reessai_s : écart minimum entre deux vérifications (≥ 120 conseillé). Mettre actif à false pour désactiver. Le pseudo peut aussi aller dans config.local.json (non partagé), ex. {\"encouragements\": {\"ami\": \"Pseudo\"}}.",
   "encouragements": {
-    "actif": false,
+    "actif": true,
     "ami": "",
     "attente_apres_envoi_min": {
       "vip": 2,
       "non_vip": 60
     },
     "reessai_s": 120,
-    "badge_vip": "ressources/badge_vip.png",
+    "badge_vip": "ressources/badge_vip_legacy.png",
     "bouton": {
-      "_aide": "Bouton Encourage de la fiche du joueur. Son centre est en x = centres_x[0] (fiche sans bulle d'activité) ou centres_x[1] (fiche avec la bulle à gauche). Les autres x sont relatifs à ce centre. fond_actif = bleu du bouton disponible ; grisé après l'envoi (nuance variable, semi-transparent).",
+      "_aide": "Legacy : bouton Encourage de la fiche (une seule position). rayure = fond du bouton, bleu vif (disponible) ou bleu terne (grisé après l'envoi) ; fond_actif = bleu vif.",
       "centres_x": [
-        1336,
-        1572
+        1366
       ],
-      "clic_y": 594,
-      "rayure_dx": 38,
-      "rayure_y": 600,
-      "rayure": "#D11B1B",
-      "fond_dx": -47,
-      "fond_y": 540,
-      "fond_actif": "#379EF7"
+      "clic_y": 620,
+      "rayure_dx": 62,
+      "rayure_y": 580,
+      "rayure": [
+        "#3BA1F7",
+        "#3570A3"
+      ],
+      "fond_dx": 62,
+      "fond_y": 580,
+      "fond_actif": "#3BA1F7"
     }
   },
   "_aide_mouvement": "Legacy : départ dès « Partez ! » (pas de socle rouge). Les téléporteurs renvoient face à l'arrivée : on finit en avançant (Z), pas en reculant comme sur Unity. Enchaînement joué à chaque départ, dès que le socle devient rouge foncé. Touches : une lettre (A-Z) ou ESPACE, MAJ, CTRL, HAUT, BAS, GAUCHE, DROITE. Sur un clavier QWERTY, les touches Z/Q/S/D deviennent W/A/S/D.",
@@ -194,7 +196,7 @@
     "recommencer": {
       "x": 966,
       "y": 566,
-      "couleur": "#48A3EA",
+      "couleur": "#359EF8",
       "note": "menu « Et maintenant ?! » : Recommencer"
     },
     "menu_fond": {
@@ -245,19 +247,19 @@
     "place_joue_icone": {
       "x": 1262,
       "y": 140,
-      "couleur": "#82C4A0",
+      "couleur": "#9AFFAE",
       "note": "place 3D : manette de l'icône Joue (en haut à droite)"
     },
     "place_joue_icone2": {
       "x": 1300,
       "y": 190,
-      "couleur": "#FCF9FF",
+      "couleur": "#FFFFFF",
       "note": "place 3D : manette de l'icône Joue"
     },
     "place_plus_icone": {
       "x": 1836,
       "y": 160,
-      "couleur": "#5FB6C5",
+      "couleur": "#BDF0F4",
       "note": "place 3D : globe de l'icône Plus"
     },
     "place_joue_clic": {
@@ -266,9 +268,9 @@
       "note": "clic sur Joue (ouvre le menu Bataille / Tchat / Parcours / Trésor)"
     },
     "panneau_x_clic": {
-      "x": 1855,
-      "y": 300,
-      "note": "clic sur cette croix"
+      "x": 50,
+      "y": 170,
+      "note": "flèche rouge retour de la page Amis"
     },
     "tiroir_x_clic": {
       "x": 1835,
@@ -309,58 +311,58 @@
       "note": "autre clic hors des menus"
     },
     "amis_icone_clic": {
-      "x": 570,
-      "y": 60,
-      "note": "icône Amis (barre du haut, visible sur la liste des mondes et la place)"
+      "x": 500,
+      "y": 56,
+      "note": "icône Amis de la barre du haut (ouvre la page Amis)"
     },
     "amis_recherche_clic": {
-      "x": 1715,
-      "y": 300,
-      "note": "panneau Amis : onglet loupe (Rechercher un utilisateur)"
+      "x": 1216,
+      "y": 170,
+      "note": "onglet Rechercher de la page Amis"
     },
     "amis_champ_clic": {
-      "x": 1590,
-      "y": 387,
-      "note": "panneau Amis : champ « Rechercher un utilisateur »"
+      "x": 800,
+      "y": 274,
+      "note": "champ « Cherche… »"
     },
     "amis_loupe_clic": {
-      "x": 1855,
-      "y": 387,
-      "note": "panneau Amis : loupe de la recherche"
+      "x": 1198,
+      "y": 274,
+      "note": "loupe"
     },
     "amis_champ_blanc": {
-      "x": 1700,
-      "y": 370,
+      "x": 1100,
+      "y": 256,
       "couleur": "#FFFFFF",
-      "note": "panneau Amis : le champ de recherche est affiché (fond blanc)"
+      "note": "fond blanc du champ de recherche"
     },
     "oups_titre_gauche": {
       "x": 1232,
       "y": 744,
-      "couleur": "#F9C301",
-      "note": "fenêtre « Oups ! » (encouragement trop tôt) : bandeau jaune, à gauche"
+      "couleur": "#F8C201",
+      "note": "fenêtre « Oups ! » : pièces en bas à droite"
     },
     "oups_titre_droite": {
-      "x": 928,
-      "y": 640,
-      "couleur": "#F4F64F",
-      "note": "fenêtre « Oups ! » : bandeau jaune, à droite"
+      "x": 700,
+      "y": 356,
+      "couleur": "#FFD43A",
+      "note": "fenêtre « Oups ! » : bandeau jaune du titre"
     },
     "amis_resultat_vide": {
-      "x": 1452,
-      "y": 470,
-      "couleur": "#CCE3F4",
-      "note": "1re case de résultat quand elle est VIDE (fond du panneau) ; vérifié aussi 50 px plus bas et 45 px à gauche/droite"
+      "x": 156,
+      "y": 420,
+      "couleur": "#154970",
+      "note": "1re case de résultat quand elle est VIDE (fond bleu foncé)"
     },
     "amis_resultat_clic": {
-      "x": 1452,
-      "y": 512,
-      "note": "clic sur le 1er résultat → fiche du joueur"
+      "x": 156,
+      "y": 500,
+      "note": "1re carte de résultat"
     },
     "fiche_fermer_clic": {
-      "x": 1700,
-      "y": 950,
-      "note": "clic à côté pour fermer la fiche d'un joueur"
+      "x": 1740,
+      "y": 900,
+      "note": "à côté de la fiche du joueur (la ferme)"
     },
     "onglet_rechercher_clic": {
       "x": 1216,
@@ -393,10 +395,87 @@
       "y": 987,
       "couleur": "#6ECF41",
       "note": "TERMINÉ : bouton Suivant"
+    },
+    "panneau_x_haut": {
+      "x": 1016,
+      "y": 170,
+      "couleur": "#FCFEFB",
+      "note": "page Amis : manette blanche de « Joué récemment »"
+    },
+    "panneau_x_bas": {
+      "x": 1112,
+      "y": 126,
+      "couleur": "#48A7F9",
+      "note": "page Amis : barre d'onglets bleue"
+    },
+    "oups_ok_clic": {
+      "x": 974,
+      "y": 760,
+      "note": "bouton Ok de « Oups ! » (pas d'achat VIP possible sur Legacy)"
+    },
+    "plus_icone_clic": {
+      "x": 1840,
+      "y": 170,
+      "note": "place : icône Plus (menu Quêtes / Récompenses / …)"
+    },
+    "plus_trophee": {
+      "x": 1462,
+      "y": 486,
+      "couleur": "#5A55FD",
+      "note": "menu Plus : flacon de Fabrication"
+    },
+    "plus_flacon": {
+      "x": 468,
+      "y": 428,
+      "couleur": "#FDE44C",
+      "note": "menu Plus : visage jaune de Quêtes"
+    },
+    "recompenses_clic": {
+      "x": 790,
+      "y": 440,
+      "note": "menu Plus : tuile Récompenses"
+    },
+    "news_tout": {
+      "x": 1452,
+      "y": 180,
+      "couleur": "#6ECF3E",
+      "note": "« Tes news » : bouton vert Tout obtenir !"
+    },
+    "news_fond": {
+      "x": 1478,
+      "y": 630,
+      "couleur": "#CDE2F4",
+      "note": "« Tes news » : fond bleu clair de la liste"
+    },
+    "news_tout_clic": {
+      "x": 1400,
+      "y": 200,
+      "note": "clic sur Tout obtenir !"
+    },
+    "erreur_rouge": {
+      "x": 1184,
+      "y": 448,
+      "couleur": "#D5462C",
+      "note": "fenêtre « Oh nooon…! » : bandeau rouge"
+    },
+    "erreur_ok_clic": {
+      "x": 960,
+      "y": 784,
+      "note": "Ok de « Oh nooon…! »"
+    },
+    "news_fermer_clic": {
+      "x": 1740,
+      "y": 900,
+      "note": "à côté du panneau « Tes news » (le ferme)"
     }
   },
   "classe_fenetre": "ApolloRuntimeContentWindow",
   "echap_plein_ecran": false,
   "tolerance_plus": 12,
-  "alterner_par_vignette": true
+  "alterner_par_vignette": true,
+  "recompenses": {
+    "_aide": "Legacy : toutes les intervalle_min, place › Plus › Récompenses › « Tout obtenir ! ». Le bonus VIP hebdomadaire reste affiché « Déjà réclamé ! » et donne « Oh nooon…! » (bug du jeu) : on ferme et on continue. Le badge rouge de Récompenses n'est pas utilisé (il reste affiché).",
+    "actif": true,
+    "intervalle_min": 120
+  }
 }

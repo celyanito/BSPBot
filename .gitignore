@@ -8,3 +8,7 @@ __pycache__/
 *.pyc
 etat_encouragements.json
 config.local.json
+*.local.json
+
+# icône tirée du jeu (tuile « Parcours ») : reste locale
+ressources/icone_parcours.ico

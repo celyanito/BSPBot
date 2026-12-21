@@ -28,16 +28,19 @@ public static double Minutes() {
     [BSP.Inactivite]::Minutes()
 }
 
+# bots et journaux de BSP Legacy (ou de mesure) : cette relance ne concerne que BSP Unity
+$horsUnity = 'legacy|mesure'
+
 function Get-BotProcess {
     Get-CimInstance Win32_Process -Filter "Name like 'python%.exe'" |
-        Where-Object { $_.CommandLine -like '*bsp_bot.py*' }
+        Where-Object { $_.CommandLine -like '*bsp_bot.py*' -and $_.CommandLine -notmatch $horsUnity }
 }
 
 # 1. Le bot tourne-t-il, et dans quel dossier de journaux ?
 $procs = @(Get-BotProcess)
 if (-not $procs -and -not $Forcer) { Write-Journal 'bot arrêté : rien à faire'; exit 0 }
 
-$run = Get-ChildItem $runs -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'events.csv') } |
+$run = Get-ChildItem $runs -Directory | Where-Object { $_.Name -notmatch $horsUnity -and (Test-Path (Join-Path $_.FullName 'events.csv')) } |
     Sort-Object { (Get-Item (Join-Path $_.FullName 'events.csv')).LastWriteTime } | Select-Object -Last 1
 if ($run -and -not $Forcer) {
     $derniere = Get-Content (Join-Path $run.FullName 'events.csv') -Tail 1 -Encoding utf8
@@ -60,13 +63,14 @@ if ($procs -and $run) {
 foreach ($p in @(Get-BotProcess)) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
 Write-Journal "bot arrêté ($($run.Name))"
 
-Get-Process BlockStarPlanet -ErrorAction SilentlyContinue | Stop-Process -Force
+# même nom d'exécutable pour BSP Legacy : on ne ferme que BSP Unity
+Get-Process BlockStarPlanet -ErrorAction SilentlyContinue | Where-Object { $_.Path -notlike '*Legacy*' } | Stop-Process -Force
 Start-Sleep 5
 
 # 3. Relance du jeu par son lanceur (mise à jour comprise), attente de la fenêtre puis du chargement
 Start-Process -FilePath (Join-Path $jeu 'BlockStarPlanet_Launcher.exe') -WorkingDirectory $jeu
 $fin = (Get-Date).AddMinutes(5)
-do { Start-Sleep 3; $g = Get-Process BlockStarPlanet -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 }
+do { Start-Sleep 3; $g = Get-Process BlockStarPlanet -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path -notlike '*Legacy*' } }
 while (-not $g -and (Get-Date) -lt $fin)
 if (-not $g) { Write-Journal 'ERREUR : le jeu ne s''est pas ouvert en 5 min'; exit 1 }
 Write-Journal "jeu relancé (pid $($g.Id)), chargement..."

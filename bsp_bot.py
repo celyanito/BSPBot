@@ -286,6 +286,8 @@ CONFIG_DEFAUT = Path(__file__).with_name("config.json")
 CLASSE = ""         # classe de la fenêtre du jeu (vide = titre seul)
 ECHAP_PLEIN_ECRAN = True
 ALTERNER_VIGNETTES = False
+TRACE = False  # --trace : journalise chaque changement d'écran (mesure de la navigation)
+REC: dict = {}      # récompenses automatiques (vide = désactivé)
 ENC: dict = {}      # encouragements automatiques (vide = désactivé)
 ETAT_ENC = Path(__file__).with_name("etat_encouragements.json")
 NAV: dict = {}      # écrans hors parcours : nom → (signature, clic de sortie), dans l'ordre de priorité
@@ -382,10 +384,22 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
                            for dx, dy in ((0, 0), (0, 50), (-45, 50), (45, 50))],
             fermer_fiche=clic("fiche_fermer_clic"),
             oups=[pt("oups_titre_gauche"), pt("oups_titre_droite")],
+            oups_ok=clic("oups_ok_clic") if "oups_ok_clic" in pts else None,  # Legacy : pas d'achat VIP, Ok sûr
             centres=[round(x * sx) for x in bt["centres_x"]], clic_y=round(bt["clic_y"] * sy),
-            rayure=(round(bt["rayure_dx"] * sx), round(bt["rayure_y"] * sy), coul(bt["rayure"])),
+            # rayure : une couleur, ou une liste (Legacy : fond du bouton disponible OU grisé)
+            rayure=(round(bt["rayure_dx"] * sx), round(bt["rayure_y"] * sy),
+                    [coul(c) for c in (bt["rayure"] if isinstance(bt["rayure"], list) else [bt["rayure"]])]),
             fond_actif=(round(bt["fond_dx"] * sx), round(bt["fond_y"] * sy), coul(bt["fond_actif"])),
         )
+    # récompenses (BSP Legacy) : place › Plus › Récompenses › « Tout obtenir ! », de temps en temps
+    global REC
+    r = cfg.get("recompenses", {})
+    REC = {}
+    if r.get("actif"):
+        REC = dict(intervalle=max(10.0, float(r.get("intervalle_min", 120))) * 60,
+                   plus=clic("plus_icone_clic"), menu=[pt("plus_trophee"), pt("plus_flacon")],
+                   tuile=clic("recompenses_clic"), news=[pt("news_tout"), pt("news_fond")], tout=clic("news_tout_clic"),
+                   erreur=pt("erreur_rouge"), erreur_ok=clic("erreur_ok_clic"), fermer=clic("news_fermer_clic"))
     ECHECS_AVANT_SORTIE = int(cfg.get("reglages", {}).get("echecs_avant_sortie", 2))
     TITRE = cfg.get("titre_fenetre", "BlockStarPlanet")
     CLASSE = cfg.get("classe_fenetre", "")
@@ -453,6 +467,8 @@ def detect() -> str:
 class Bot:
     def __init__(self, folder: Path, tours_par_monde: int, preparer: bool = True):
         self.a_preparer = preparer and bool(MONDES)
+        self.rec_prochain = 0.0  # prochaine visite des récompenses (0 = dès que possible)
+        self.etat_trace = None
         self.dernier_monde = None  # index dans MONDES du dernier monde où on est entré (alternance par vignette)
         self.seulement_preparer = False
         self.dernier_essai_plein_ecran = 0.0
@@ -592,7 +608,10 @@ class Bot:
         if not self.wait_for(lambda: match(RECOMMENCER, 6), 3):
             self.log("restart_echec", why)
             return False
-        click(RECOMMENCER[0], RECOMMENCER[1])
+        # le menu s'ouvre avec une animation : un clic trop tôt est parfois ignoré (vu sur Legacy le 21/12)
+        if not self.click_until(RECOMMENCER[:2], lambda: not match(RECOMMENCER, 6), "recommencer", tries=3, wait=1.5):
+            self.log("restart_echec", f"{why} : clic Recommencer sans effet")
+            return False
         self.log("recommencer", why)
         return True
 
@@ -658,10 +677,15 @@ class Bot:
 
     def enter_world(self):
         click(*AMOI_CLIC)
+        if TRACE:
+            self.log("jalon", "clic À moi")
         if not self.wait_for(lambda: match(CARTE2, 6), 8):
             self.log("pas_de_carte2")
             return
-        time.sleep(0.3)  # les vignettes finissent de se placer
+        if TRACE:
+            self.log("jalon", "carte2 visible")
+        if not ALTERNER_VIGNETTES:
+            time.sleep(0.3)  # les vignettes finissent de se placer (l'alternance par vignette réessaie d'elle-même)
         xy, monde = CARTE2[:2], ""
         if ALTERNER_VIGNETTES and MONDES:
             # BSP Legacy : « Joués Récemment » ne se réordonne pas après une partie, la 2e carte serait
@@ -679,9 +703,13 @@ class Bot:
             else:
                 self.log("alternance_inconnue", f"vignettes reconnues : {res}")
                 self.shot("alternance_inconnue")
+        if TRACE:
+            self.log("jalon", "vignettes reconnues, clic carte")
         if not self.click_until(xy, lambda: match(JOUE, 6), "carte", tries=3, wait=3):
             self.log("pas_de_joue")
             return
+        if TRACE:
+            self.log("jalon", "fiche ouverte, clic Joue")
         if not self.click_until(JOUE[:2], lambda: not match(JOUE, 6), "joue", tries=3, wait=2):
             return
         self.tours_monde = 0
@@ -784,7 +812,7 @@ class Bot:
         return all(match(p, 25) for p in ENC["oups"])
 
     def _fermer_oups(self):
-        for endroit in DEHORS[:2]:  # à côté de la fenêtre, jamais sur ses boutons (« Devenir VIP »)
+        for endroit in ([ENC["oups_ok"]] if ENC.get("oups_ok") else []) + DEHORS[:2]:  # à côté de la fenêtre, jamais sur ses boutons (« Devenir VIP »)
             if not self._oups_ouvert():
                 return
             click(*endroit)
@@ -792,9 +820,9 @@ class Bot:
 
     def _bouton_encourage(self):
         """Centre x du bouton Encourage sur la fiche ouverte, ou None."""
-        dx, y, rgb = ENC["rayure"]
+        dx, y, couleurs = ENC["rayure"]
         for cx in ENC["centres"]:
-            if match((cx + dx, y, rgb), 30):
+            if any(match((cx + dx, y, rgb), 30) for rgb in couleurs):
                 return cx
         return None
 
@@ -892,6 +920,49 @@ class Bot:
             else:  # échec : on laisse plus de temps avant de réessayer
                 attente = max(ENC["reessai"], 600)
             self.enc_prochain = time.time() + attente
+
+    # -- récompenses (BSP Legacy)
+    def recuperer_recompenses(self):
+        """Liste des mondes → place › Plus › Récompenses › « Tout obtenir ! ». Le bonus VIP hebdomadaire reste
+        affiché « Déjà réclamé ! » et donne « Oh nooon…! » (bug du jeu) : on ferme, sans s'occuper du badge rouge
+        de la tuile (il reste affiché). La navigation habituelle ramène ensuite à la liste des mondes."""
+        ouvert = lambda pts: all(match(q, 12) for q in pts)
+        resultat = "echec"
+        try:
+            click(*FLECHE)  # liste des mondes → place
+            if not self.wait_for(lambda: detect() == "PLACE", 15):
+                self.log("recompenses_echec", "place pas atteinte")
+                return
+            time.sleep(1.0)
+            if not self.click_until(REC["plus"], lambda: ouvert(REC["menu"]), "plus", tries=3, wait=3):
+                self.log("recompenses_echec", "menu Plus pas ouvert")
+                return
+            time.sleep(0.5)
+            if not self.click_until(REC["tuile"], lambda: ouvert(REC["news"]), "recompenses", tries=3, wait=5):
+                self.log("recompenses_echec", "« Tes news » pas ouvert")
+                self.shot("recompenses_echec")
+                return
+            time.sleep(1.5)  # la liste des récompenses se remplit
+            self.shot("recompenses")
+            click(*REC["tout"])
+            if self.wait_for(lambda: match(REC["erreur"], 12), 5):
+                resultat = "rien"  # « Oh nooon…! » : rien de nouveau (bonus hebdomadaire déjà réclamé)
+                time.sleep(1.0)
+                self.click_until(REC["erreur_ok"], lambda: not match(REC["erreur"], 12), "oh_nooon", tries=3, wait=2)
+            else:
+                resultat = "recupere"
+                self.stats["recompenses"] = self.stats.get("recompenses", 0) + 1
+                self.shot("recompenses_recuperees")
+            time.sleep(1.5)
+        finally:
+            for _ in range(3):  # fermer « Tes news » (clic à côté) ; la navigation rattrape le reste
+                if not ouvert(REC["news"]) and not match(REC["erreur"], 12):
+                    break
+                click(*(REC["erreur_ok"] if match(REC["erreur"], 12) else REC["fermer"]))
+                time.sleep(1.5)
+            self.log("recompenses", {"rien": "rien de nouveau (« Oh nooon »)", "recupere": "« Tout obtenir ! » accepté",
+                                     "echec": "abandon"}[resultat])
+            self.rec_prochain = time.time() + (REC["intervalle"] if resultat != "echec" else 1800)
 
     # -- préparation : les deux mondes en tête de « Joués Récemment »
     def _vignettes(self, y_haut: float) -> list:
@@ -1017,6 +1088,9 @@ class Bot:
     # -- boucle
     def step(self):
         st = detect()
+        if TRACE and st != self.etat_trace:
+            self.log("etat", st)
+            self.etat_trace = st
         if st != "INCONNU":
             self.unknown_since = None
         # garde-fou : trop de navigation sans revoir la liste des mondes ni un parcours = boucle
@@ -1061,6 +1135,8 @@ class Bot:
                     self.keys.stop = True
             elif self.encouragement_du():
                 self.encourager()  # entre deux séries de tours, sur la liste des mondes
+            elif REC and time.time() >= self.rec_prochain:
+                self.recuperer_recompenses()
             else:
                 self.enter_world()
         elif st in ("COMPTE", "PARCOURS"):
@@ -1185,11 +1261,14 @@ def main():
     ap.add_argument("--tours", type=int, default=None, help="tours par monde avant d'alterner (défaut : config.json)")
     ap.add_argument("--config", default=str(CONFIG_DEFAUT), help="fichier de réglages")
     ap.add_argument("--out", default=None, help="dossier des journaux")
+    ap.add_argument("--trace", action="store_true", help="journalise chaque écran et étape de navigation")
     ap.add_argument("--sans-preparation", action="store_true",
                     help="ne pas vérifier / ajouter les deux mondes dans « Joués Récemment » au démarrage")
     ap.add_argument("--preparer-seulement", action="store_true",
                     help="seulement mettre les deux mondes en tête de « Joués Récemment », puis s'arrêter")
     a = ap.parse_args()
+    global TRACE
+    TRACE = a.trace
     cfg = appliquer_config(Path(a.config))
     tours = a.tours or int(cfg.get("reglages", {}).get("tours_par_monde", 3))
     base = Path(a.out) if a.out else Path(__file__).with_name("runs") / datetime.now().strftime("%Y%m%d_%H%M%S")
