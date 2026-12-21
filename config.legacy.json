@@ -343,6 +343,35 @@
       "couleur": "#297ABF",
       "note": "tuile Choisir seule : bandeau du bas, droite"
     },
+    "choix_jeu_gauche_haut": {
+      "x": 492,
+      "y": 470,
+      "couleur": "#359EF8",
+      "note": "partie Privée, après Joue sur la fiche d'un monde : « À quoi veux-tu jouer ? » (Parcours / Tchat / Bataille), fond haut de la tuile Parcours"
+    },
+    "choix_jeu_droite_haut": {
+      "x": 1136,
+      "y": 470,
+      "couleur": "#359EF8",
+      "note": "choix du jeu après Joue : fond haut de la tuile Bataille"
+    },
+    "choix_jeu_gauche_bas": {
+      "x": 500,
+      "y": 740,
+      "couleur": "#297ABF",
+      "note": "choix du jeu après Joue : bandeau bas de la tuile Parcours"
+    },
+    "choix_jeu_droite_bas": {
+      "x": 1130,
+      "y": 740,
+      "couleur": "#297ABF",
+      "note": "choix du jeu après Joue : bandeau bas de la tuile Bataille"
+    },
+    "choix_jeu_parcours_clic": {
+      "x": 630,
+      "y": 600,
+      "note": "choix du jeu après Joue : tuile Parcours"
+    },
     "choisir_seul_clic": {
       "x": 954,
       "y": 600,

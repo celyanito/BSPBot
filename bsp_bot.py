@@ -288,6 +288,7 @@ ECHAP_PLEIN_ECRAN = True
 ALTERNER_VIGNETTES = False
 TRACE = False  # --trace : journalise chaque changement d'écran (mesure de la navigation)
 REC: dict = {}      # récompenses automatiques (vide = désactivé)
+CHOIX_JEU = None     # ([points], clic Parcours) de l'écran « À quoi veux-tu jouer ? » après Joue (partie privée)
 LISTE_RETOUR = None  # (point du fond, clic) de la flèche de retour de la liste des mondes
 PARTIE: dict = {}   # mode de la partie Ouverte / Privée (vide = pas géré, ex. Legacy)
 VIP_BADGE: tuple = ("", (0, 0, 0, 0))  # image du badge VIP, zone de l'avatar où le chercher
@@ -371,6 +372,10 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     DEHORS[:] = [clic(n) for n in ("dehors_1_clic", "dehors_2_clic") if n in pts] + [VIDE]
     global CHOISIR_CLIC
     CHOISIR_CLIC = clic("sous_menu_choisir_clic") if "sous_menu_choisir_clic" in pts else None
+    # partie Privée (Legacy) : après Joue sur la fiche d'un monde, le jeu demande Parcours / Tchat / Bataille
+    global CHOIX_JEU
+    noms = ("choix_jeu_gauche_haut", "choix_jeu_droite_haut", "choix_jeu_gauche_bas", "choix_jeu_droite_bas")
+    CHOIX_JEU = ([pt(n) for n in noms], clic("choix_jeu_parcours_clic")) if all(n in pts for n in noms) else None
 
     # mode de la partie (Unity) : Ouverte / Privée, sur l'écran « À quoi veux-tu jouer ? »
     global PARTIE, VIP_BADGE
@@ -706,6 +711,25 @@ class Bot:
             self.log("niveau_change", f"écart {ecart:.2f} ({self.niveau_change}/2)")
         return self.niveau_change >= 2
 
+    @staticmethod
+    def _choix_jeu() -> bool:
+        """« À quoi veux-tu jouer ? » après Joue (Parcours / Tchat / Bataille). Le menu Entraînement / Rapide /
+        Choisir a les mêmes tuiles aux mêmes places : on l'écarte grâce au triangle vert de Rapide."""
+        if not CHOIX_JEU or not all(match(q, 12) for q in CHOIX_JEU[0]):
+            return False
+        sig = NAV.get("SOUS_MENU", ([], None))[0]
+        return not (len(sig) > 2 and match(sig[2], 20))
+
+    def cliquer_joue(self) -> bool:
+        """Clic sur Joue (fiche du monde). En partie Privée, le jeu demande ensuite Parcours / Tchat / Bataille :
+        on choisit Parcours (le bouton Joue reste visible derrière, il ne faut pas recliquer dessus)."""
+        if not self.click_until(JOUE[:2], lambda: not match(JOUE, 6) or self._choix_jeu(), "joue", tries=3, wait=2):
+            return False
+        if self._choix_jeu() or (match(JOUE, 6) and self.wait_for(self._choix_jeu, 1.0)):
+            self.log("navigation", "partie privée : choix Parcours")
+            return self.click_until(CHOIX_JEU[1], lambda: not self._choix_jeu(), "choix_parcours", tries=3, wait=3)
+        return True
+
     def _mode_actif(self):
         """Liste des modes ouverte : 'privee' / 'ouverte' selon la carte sur fond bleu vif ; None si fermée."""
         c = PARTIE["cartes"]
@@ -823,7 +847,7 @@ class Bot:
             return
         if TRACE:
             self.log("jalon", "fiche ouverte, clic Joue")
-        if not self.click_until(JOUE[:2], lambda: not match(JOUE, 6), "joue", tries=3, wait=2):
+        if not self.cliquer_joue():
             return
         self.tours_monde = 0
         self.stats["entrees"] += 1
@@ -1197,7 +1221,7 @@ class Bot:
         if not self.wait_for(lambda: match(JOUE, 6), 6):
             self.log("pas_de_joue", m["nom"])
             return False
-        if not self.click_until(JOUE[:2], lambda: not match(JOUE, 6), "joue", tries=3, wait=2):
+        if not self.cliquer_joue():
             return False
         if not self.wait_for(lambda: match(FLECHE_FOND, 8) and match(ENGRENAGE, 8), 45):
             self.log("pas_dans_le_monde", m["nom"])
@@ -1338,6 +1362,10 @@ class Bot:
             self.parcours_clique = 0.0
             self.log("navigation", "parcours : Choisir")
             self.click_until(CHOISIR_CLIC, lambda: detect() != "SOUS_MENU", "choisir", tries=3, wait=4)
+        elif st in NAV and self._choix_jeu():
+            # resté sur le choix du jeu d'une partie privée (après Joue) : Parcours
+            self.log("navigation", "partie privée : choix Parcours")
+            self.click_until(CHOIX_JEU[1], lambda: not self._choix_jeu(), "choix_parcours", tries=3, wait=3)
         elif st == "CHOISIR_SEUL" and NAV["SOUS_MENU"][0] and any(match(q, 20) for q in NAV["SOUS_MENU"][0][:2]):
             # une tuile à gauche ou à droite = menu Entraînement / Rapide / Choisir (la tuile du centre est Rapide)
             time.sleep(0.5)
