@@ -120,7 +120,7 @@ class Console(cmd.Cmd):
         tours = c.get("reglages", {}).get("tours_par_monde", 3)
         m = c.get("partie")
         prive = (opts(["oui", "non"], "oui" if m.get("privee") else "non"), "partie privée (compte VIP seulement)") \
-            if m is not None else (f"{GRIS}oui non{FIN}", "Unity seulement")
+            if m is not None else (f"{GRIS}oui non{FIN}", "pas encore relevé pour cette version")
         return [
             ("version", opts(list(VERSIONS), self.version), "choisit le jeu"),
             ("ami", (f"{VERT}{GRAS}{ami}{FIN}" if ami else f"{GRIS}(personne){FIN}") + f" {BLEU}<pseudo>|aucun{FIN}",
@@ -350,9 +350,9 @@ class Console(cmd.Cmd):
     complete_recompenses = complete_encouragements
 
     def do_prive(self, arg):
-        """prive oui|non : partie privée (Unity, compte VIP)"""
+        """prive oui|non : partie privée (compte VIP)"""
         if "partie" not in lire(self.base):
-            print(f"  Le choix Ouverte / Privée n'est géré que pour BlockStarPlanet ({VERT}version{FIN} {BLEU}unity{FIN}).")
+            print(f"  Le sélecteur Ouverte / Privée n'est pas encore relevé pour cette version du jeu.")
             return
         b = self.booleen(arg)
         if b is None:

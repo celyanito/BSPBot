@@ -23,7 +23,7 @@ Mets le jeu en **plein écran**, puis double-clique sur **`lancer.bat`** (accept
 | `ami <pseudo>` / `aucun` | ami à encourager |
 | `encouragements oui` / `non` | encouragements automatiques |
 | `recompenses oui` / `non` | Legacy : récupère les récompenses |
-| `prive oui` / `non` | partie Privée ou Ouverte (Unity, compte VIP) |
+| `prive oui` / `non` | partie Privée ou Ouverte (compte VIP) |
 | `tours <n>` | tours par monde |
 | `lancer [minutes]` | farm (sans limite ou pendant une durée) |
 | `lancer niveau` | farm jusqu'au niveau suivant |
