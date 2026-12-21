@@ -503,6 +503,7 @@ class Bot:
         self.seulement_encourager = False  # --encouragements-seulement : aucun parcours, juste les encouragements
         self.attente_annoncee = 0.0
         self.enc_max = 0  # --encouragements-max : arrêt après ce nombre d'envois (0 = sans limite)
+        self.fin_apres_serie = False  # --minutes écoulé : arrêt au prochain passage sur la liste des mondes
         self.mode_ok = False      # mode de la partie vérifié (accueil ou liste des mondes)
         self.partie_privee = False  # partie Privée en cours : Joue demande ensuite Parcours / Tchat / Bataille
         self.prep = dict(corrections=0, rejoint=False, actualise=False)
@@ -1334,7 +1335,10 @@ class Bot:
             self.log("menu_trouve")
             click(RECOMMENCER[0], RECOMMENCER[1])
         elif st == "LISTE":
-            if self.keys.pause:
+            if self.fin_apres_serie:
+                self.log("fin_duree", f"série terminée ({self.stats['tours']} tours) : arrêt")
+                self.keys.stop = True
+            elif self.keys.pause:
                 self.wait_resume()
             elif self._panneau_ouvert():  # panneau Amis resté ouvert par-dessus la liste
                 self.log("navigation", "panneau sur la liste")
@@ -1441,7 +1445,12 @@ class Bot:
                     self.dernier_controle_fenetre = time.time()
                     self.assurer_plein_ecran(prendre_focus=False)
                 if deadline and time.time() > deadline:
-                    self.log("fin_duree"); break
+                    # comme la pause F8 : on finit la série de tours en cours, arrêt sur la liste des mondes
+                    if not self.fin_apres_serie:
+                        self.fin_apres_serie = True
+                        self.log("fin_duree", "durée atteinte : arrêt à la fin de la série de tours")
+                    if not jeu_devant() or time.time() > deadline + 600:  # garde-fou : 10 min de plus au maximum
+                        self.log("fin_duree", "arrêt"); break
                 if stop_file.exists():
                     stop_file.unlink(missing_ok=True)
                     self.log("fin_fichier_stop"); break
