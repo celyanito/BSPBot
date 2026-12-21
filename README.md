@@ -46,7 +46,7 @@ Double-clique sur **`lancer.bat`** et accepte la demande « administrateur ». U
 | `recompenses oui` / `non` | Legacy : récupère les récompenses |
 | `tours <n>` | tours par monde (3 = règle de trois) |
 | `lancer [niveau] [minutes]` | démarre le bot (F9 ramène à la console) ; `niveau` = s'arrête au passage du niveau suivant |
-| `lancer encouragements` | aucun parcours : le bot reste sur la liste des mondes et envoie seulement les encouragements |
+| `lancer encouragements [nombre]` | aucun parcours : le bot reste sur la liste des mondes et envoie seulement les encouragements (avec un nombre : s'arrête après ce nombre d'envois ; un pseudo après le nombre devient l'ami à encourager) |
 | `preparer` | met seulement les mondes dans « Joués Récemment » |
 
 Les choix sont enregistrés dans `config.local.json` / `config.legacy.local.json`, jamais partagés. `creer_raccourci.ps1` crée un raccourci « BSPBot » sur le Bureau.

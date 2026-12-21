@@ -124,9 +124,12 @@ class Console(cmd.Cmd):
              "ami à encourager (pseudo exact)"),
             ("encouragements", opts(["oui", "non"], enc), "active / coupe les encouragements"),
             ("recompenses", rec[0], rec[1]),
-            ("tours", f"{VERT}{GRAS}{tours}{FIN} {BLEU}<n>{FIN}", "tours par monde (3 = règle de trois)"),
-            ("lancer", f"{BLEU}[niveau] [minutes]{FIN}", "démarre le bot ; niveau = s'arrête au niveau suivant"),
-            ("lancer", f"{BLEU}encouragements [nombre]{FIN}", "aucun parcours : envoie seulement les encouragements"),
+            ("tours", f"{VERT}{GRAS}{tours}{FIN} {BLEU_CLAIR}<n>{FIN}", "tours par monde (3 = règle de trois)"),
+            ("lancer", f"{BLEU}[niveau]{FIN} {BLEU_CLAIR}[minutes]{FIN}",
+             "démarre le bot ; niveau = s'arrête au niveau suivant"),
+            ("lancer", f"{BLEU}encouragements{FIN} {BLEU_CLAIR}[nombre]{FIN}",
+             "aucun parcours : envoie seulement les encouragements" + ("" if ami else
+             f" {JAUNE}(choisis d'abord un ami){FIN}")),
             ("preparer", "", "met seulement les mondes dans « Joués Récemment »"),
             ("aide", "", "réaffiche cet écran"),
             ("quitter", "", "ferme la console"),
@@ -169,6 +172,14 @@ class Console(cmd.Cmd):
             return ligne[:debut] + couleur + mot + FIN
         if mot.lower() == "ami":  # un pseudo peut contenir des chiffres : tout en bleu
             return ligne[:debut] + couleur + mot + FIN + sep + BLEU + args + FIN
+        if mot.lower() == "lancer":
+            # après « encouragements » et son nombre éventuel, le reste est un pseudo : tout en bleu
+            m = re.match(r"(\s*(?:\d+(?:[.,]\d+)?\s+)?(?:encouragements?|enc)\b(?:\s+\d+(?:[.,]\d+)?)?)(.*)$",
+                         args, re.I | re.S)
+            if m and m.group(2).strip():
+                tete = re.sub(r"\S+", lambda t: (BLEU_CLAIR if re.fullmatch(r"\d+(?:[.,]\d+)?", t.group()) else BLEU)
+                              + t.group() + FIN, m.group(1))
+                return ligne[:debut] + couleur + mot + FIN + sep + tete + BLEU + m.group(2) + FIN
         args_c = re.sub(r"\S+", lambda m: (BLEU_CLAIR if re.fullmatch(r"\d+(?:[.,]\d+)?", m.group()) else BLEU)
                         + m.group() + FIN, args)
         return ligne[:debut] + couleur + mot + FIN + sep + args_c
@@ -361,46 +372,66 @@ class Console(cmd.Cmd):
             pass
         print(f"\n  {JAUNE}Bot arrêté.{FIN} Tape {VERT}lancer{FIN} pour repartir, {VERT}config{FIN} pour les réglages.")
 
+    ENC_MOTS = ("encouragements", "encouragement", "enc")
+
     def do_lancer(self, arg):
         """lancer [niveau] [minutes] | lancer encouragements [nombre] : démarre le bot"""
-        mots = [m.lower() for m in arg.split()]
-        enc = any(m in ("encouragements", "encouragement", "enc") for m in mots)
-        extra, nombres = [], []
-        for mot in mots:
-            if mot == "niveau":
-                extra.append("--niveau")
-            elif mot in ("encouragements", "encouragement", "enc"):
-                pass
-            else:
-                try:
-                    nombres.append(float(mot.replace(",", ".")))
-                except ValueError:
-                    print(f"  Exemples : {VERT}lancer{FIN}   {VERT}lancer{FIN} {BLEU}niveau{FIN}   {VERT}lancer{FIN} {BLEU}90{FIN} "
-                          f"{GRIS}(minutes){FIN}   {VERT}lancer{FIN} {BLEU}encouragements 10{FIN} {GRIS}(nombre){FIN}")
-                    return
-        if len(nombres) > 1:
-            print(f"  {ROUGE}Un seul nombre à la fois.{FIN}")
-            return
-        if enc:
+        mots = arg.split()
+        bas = [m.lower() for m in mots]
+        exemples = (f"  Exemples : {VERT}lancer{FIN}   {VERT}lancer{FIN} {BLEU}niveau{FIN}   {VERT}lancer{FIN} "
+                    f"{BLEU_CLAIR}90{FIN} {GRIS}(minutes){FIN}   {VERT}lancer{FIN} {BLEU}encouragements{FIN} "
+                    f"{BLEU_CLAIR}10{FIN} {GRIS}(nombre){FIN}")
+        nombre = lambda m: m.replace(",", ".").replace(".", "", 1).isdigit()
+        k = next((i for i, m in enumerate(bas) if m in self.ENC_MOTS), None)
+        if k is not None:
+            # lancer [n] encouragements [n] [pseudo…] : après le nombre, le reste est le pseudo de l'ami
+            avant, apres = mots[:k], mots[k + 1:]
+            n = None
+            if avant and len(avant) == 1 and nombre(avant[0]):
+                n = avant[0]
+            elif avant:
+                print(exemples)
+                return
+            if apres and nombre(apres[0]) and n is None:
+                n, apres = apres[0], apres[1:]
+            pseudo = " ".join(apres)
+            if pseudo:
+                self.regler(("encouragements", "ami"), pseudo)
+                self.regler(("encouragements", "actif"), True)
+                print(f"  {VERT}✓{FIN} ami à encourager : {BLEU}{pseudo}{FIN}")
             e = self.cfg().get("encouragements", {})
             if not (e.get("actif") and e.get("ami")):
-                print(f"  {ROUGE}Aucun ami à encourager.{FIN} Choisis-le : {VERT}ami{FIN} {BLEU}<pseudo>{FIN}")
+                print(f"  {ROUGE}Aucun ami à encourager.{FIN} Précise-le : {VERT}ami{FIN} {BLEU}<pseudo>{FIN}")
                 return
             extra = ["--encouragements-seulement"]  # niveau n'a pas de sens sans parcours
-            quoi = "les encouragements"
-            if nombres:
-                n = int(nombres[0])
+            quoi = f"les encouragements à {e['ami']}"
+            if n is not None:
+                n = int(float(n.replace(",", ".")))
                 if n < 1:
                     print(f"  {ROUGE}Le nombre d'encouragements doit être au moins 1.{FIN}")
                     return
                 extra += ["--encouragements-max", str(n)]
-                quoi = f"{BLEU}{n}{FIN}{GRIS} encouragement{'s' if n > 1 else ''} à {e['ami']}, puis s'arrête"
+                quoi = (f"{BLEU_CLAIR}{n}{FIN}{GRIS} encouragement{'s' if n > 1 else ''} à {e['ami']}, "
+                        f"puis s'arrête")
             print(f"  {GRIS}Aucun parcours : le bot reste sur la liste des mondes et envoie {quoi}.{FIN}")
-        else:
-            if nombres:
-                extra += ["--minutes", str(nombres[0])]
-            if "--niveau" in extra:
-                print(f"  {GRIS}Le bot s'arrêtera dès que l'étoile du niveau actuel change sur « Tu reçois ».{FIN}")
+            self._bot(extra)
+            return
+        extra, nombres = [], []
+        for m in bas:
+            if m == "niveau":
+                extra.append("--niveau")
+            elif nombre(m):
+                nombres.append(float(m.replace(",", ".")))
+            else:
+                print(exemples)
+                return
+        if len(nombres) > 1:
+            print(f"  {ROUGE}Un seul nombre à la fois.{FIN}")
+            return
+        if nombres:
+            extra += ["--minutes", str(nombres[0])]
+        if "--niveau" in extra:
+            print(f"  {GRIS}Le bot s'arrêtera dès que l'étoile du niveau actuel change sur « Tu reçois ».{FIN}")
         self._bot(extra)
 
     def complete_lancer(self, text, *_):
