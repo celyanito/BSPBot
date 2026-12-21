@@ -38,6 +38,11 @@ function Get-BotProcess {
 
 # 1. Le bot tourne-t-il, et dans quel dossier de journaux ?
 $procs = @(Get-BotProcess)
+# options du bot arrêté à reprendre telles quelles (mode encouragements seulement, arrêt au niveau suivant)
+$options = @()
+foreach ($o in '--encouragements-seulement', '--niveau') {
+    if ($procs | Where-Object { $_.CommandLine -like "*$o*" }) { $options += $o }
+}
 if (-not $procs -and -not $Forcer) { Write-Journal 'bot arrêté : rien à faire'; exit 0 }
 
 $run = Get-ChildItem $runs -Directory | Where-Object { $_.Name -notmatch $horsUnity -and (Test-Path (Join-Path $_.FullName 'events.csv')) } |
@@ -81,6 +86,6 @@ $nom = 'auto_' + (Get-Date -Format 'MMdd_HHmmss')
 $out = Join-Path $runs $nom
 $py = (Get-Command python -ErrorAction SilentlyContinue).Source
 if (-not $py) { $py = (Get-Command py).Source }
-Start-Process -FilePath $py -ArgumentList @("`"$bot\bsp_bot.py`"", '--out', "`"$out`"") -WorkingDirectory $bot `
+Start-Process -FilePath $py -ArgumentList (@("`"$bot\bsp_bot.py`"", '--out', "`"$out`"") + $options) -WorkingDirectory $bot `
     -WindowStyle Hidden -RedirectStandardOutput "$out.out" -RedirectStandardError "$out.err"
-Write-Journal "bot relancé : runs\$nom"
+Write-Journal ("bot relancé : runs\$nom" + $(if ($options) { ' (' + ($options -join ' ') + ')' } else { '' }))

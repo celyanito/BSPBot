@@ -473,6 +473,8 @@ class Bot:
         self.ref_niveau, self.niveau_change = None, 0
         self.dernier_monde = None  # index dans MONDES du dernier monde où on est entré (alternance par vignette)
         self.seulement_preparer = False
+        self.seulement_encourager = False  # --encouragements-seulement : aucun parcours, juste les encouragements
+        self.attente_annoncee = 0.0
         self.dernier_essai_plein_ecran = 0.0
         self.n_dehors = 0
         self.parcours_clique = 0.0  # moment de notre dernier clic sur la tuile Parcours
@@ -679,7 +681,28 @@ class Bot:
             self.log("niveau_change", f"écart {ecart:.2f} ({self.niveau_change}/2)")
         return self.niveau_change >= 2
 
+    def sortir_du_parcours(self, why: str):
+        """Flèche → menu → Maison : retour à la liste des mondes."""
+        click(*FLECHE)
+        if self.wait_for(lambda: match(MENU_MAISON, 8) and match(RECOMMENCER, 6), 3):
+            self.click_until(MENU_MAISON_CLIC, lambda: not match(RECOMMENCER, 6), "menu_maison")
+            self.log("sortie_maison", why)
+            time.sleep(1.5)
+
+    def attendre_encouragement(self):
+        """Mode encouragements seulement : on reste sur la liste des mondes jusqu'au prochain envoi."""
+        reste = self.enc_prochain - time.time()
+        if time.time() - self.attente_annoncee > 600:  # rappel toutes les 10 min dans le journal
+            self.attente_annoncee = time.time()
+            self.log("attente_encouragement", f"prochain essai dans {max(0, reste) / 60:.1f} min")
+        time.sleep(min(5.0, max(0.5, reste)))
+
     def after_recois(self):
+        if self.seulement_encourager:
+            self.click_until(MAISON[:2], lambda: not self.is_recois(), "maison")
+            self.log("maison", "mode encouragements seulement")
+            time.sleep(1.5)
+            return
         if self.niveau_atteint():
             self.log("niveau_atteint", f"après {self.stats['tours']} tours : arrêt demandé (--niveau)")
             self.shot("niveau_atteint")
@@ -1151,6 +1174,9 @@ class Bot:
             self.log("termine_trouve")
             if self.press_suivant():
                 self.after_recois()
+        elif st == "MENU" and self.seulement_encourager:
+            self.click_until(MENU_MAISON_CLIC, lambda: not match(RECOMMENCER, 6), "menu_maison")
+            self.log("sortie_maison", "mode encouragements seulement")
         elif st == "MENU":
             self.log("menu_trouve")
             click(RECOMMENCER[0], RECOMMENCER[1])
@@ -1173,8 +1199,12 @@ class Bot:
                 self.encourager()  # entre deux séries de tours, sur la liste des mondes
             elif REC and time.time() >= self.rec_prochain:
                 self.recuperer_recompenses()
+            elif self.seulement_encourager:
+                self.attendre_encouragement()
             else:
                 self.enter_world()
+        elif st in ("COMPTE", "PARCOURS") and self.seulement_encourager:
+            self.sortir_du_parcours("mode encouragements seulement")
         elif st in ("COMPTE", "PARCOURS"):
             self.tour()
         elif st == "ACCUEIL":
@@ -1299,6 +1329,8 @@ def main():
     ap.add_argument("--out", default=None, help="dossier des journaux")
     ap.add_argument("--trace", action="store_true", help="journalise chaque écran et étape de navigation")
     ap.add_argument("--niveau", action="store_true", help="s'arrête dès le passage au niveau suivant")
+    ap.add_argument("--encouragements-seulement", action="store_true",
+                    help="ne fait aucun parcours : reste sur la liste des mondes et envoie les encouragements")
     ap.add_argument("--sans-preparation", action="store_true",
                     help="ne pas vérifier / ajouter les deux mondes dans « Joués Récemment » au démarrage")
     ap.add_argument("--preparer-seulement", action="store_true",
@@ -1311,7 +1343,11 @@ def main():
     base = Path(a.out) if a.out else Path(__file__).with_name("runs") / datetime.now().strftime("%Y%m%d_%H%M%S")
     base.mkdir(parents=True, exist_ok=True)
     print(f"journaux : {base}", flush=True)
-    bot = Bot(base, tours, preparer=not a.sans_preparation or a.preparer_seulement)
+    if a.encouragements_seulement and not ENC:
+        print("Encouragements désactivés ou aucun ami choisi dans la config : rien à faire.")
+        sys.exit(2)
+    bot = Bot(base, tours, preparer=(not a.sans_preparation or a.preparer_seulement) and not a.encouragements_seulement)
+    bot.seulement_encourager = a.encouragements_seulement
     bot.seulement_preparer = a.preparer_seulement
     bot.jusqu_niveau = a.niveau
     bot.run(a.minutes)

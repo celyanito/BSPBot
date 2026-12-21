@@ -125,6 +125,7 @@ class Console(cmd.Cmd):
             ("recompenses", rec[0], rec[1]),
             ("tours", f"{VERT}{GRAS}{tours}{FIN} {BLEU}<n>{FIN}", "tours par monde (3 = règle de trois)"),
             ("lancer", f"{BLEU}[niveau] [minutes]{FIN}", "démarre le bot ; niveau = s'arrête au niveau suivant"),
+            ("lancer", f"{BLEU}encouragements{FIN}", "aucun parcours : envoie seulement les encouragements"),
             ("preparer", "", "met seulement les mondes dans « Joués Récemment »"),
             ("aide", "", "réaffiche cet écran"),
             ("quitter", "", "ferme la console"),
@@ -360,18 +361,27 @@ class Console(cmd.Cmd):
             if mot.lower() == "niveau":
                 extra.append("--niveau")
                 continue
+            if mot.lower() in ("encouragements", "encouragement", "enc"):
+                e = self.cfg().get("encouragements", {})
+                if not (e.get("actif") and e.get("ami")):
+                    print(f"  {ROUGE}Aucun ami à encourager.{FIN} Choisis-le : {VERT}ami{FIN} {BLEU}<pseudo>{FIN}")
+                    return
+                extra.append("--encouragements-seulement")
+                continue
             try:
                 extra += ["--minutes", str(float(mot.replace(",", ".")))]
             except ValueError:
                 print(f"  Exemples : {VERT}lancer{FIN}   {VERT}lancer{FIN} {BLEU}niveau{FIN}   {VERT}lancer{FIN} {BLEU}90{FIN} "
-                      f"{GRIS}(minutes){FIN}   {VERT}lancer{FIN} {BLEU}niveau 120{FIN}")
+                      f"{GRIS}(minutes){FIN}   {VERT}lancer{FIN} {BLEU}encouragements{FIN}")
                 return
-        if "--niveau" in extra:
+        if "--encouragements-seulement" in extra:
+            print(f"  {GRIS}Aucun parcours : le bot reste sur la liste des mondes et envoie les encouragements.{FIN}")
+        if "--niveau" in extra and "--encouragements-seulement" not in extra:
             print(f"  {GRIS}Le bot s'arrêtera dès que l'étoile du niveau actuel change sur « Tu reçois ».{FIN}")
         self._bot(extra)
 
     def complete_lancer(self, text, *_):
-        return [o for o in ("niveau",) if o.startswith(text.lower())]
+        return [o for o in ("niveau", "encouragements") if o.startswith(text.lower())]
 
     def do_preparer(self, arg):
         """preparer : met les mondes dans « Joués Récemment » puis s'arrête"""
