@@ -190,6 +190,17 @@
       "couleur": "#CD4A2A",
       "note": "fond de la flèche rouge"
     },
+    "liste_retour_fond": {
+      "x": 24,
+      "y": 140,
+      "couleur": "#CE462C",
+      "note": "liste des mondes : fond de la flèche rouge de retour (sous la barre du haut ; (50, 50) y tombe sur la couronne VIP)"
+    },
+    "liste_retour_clic": {
+      "x": 50,
+      "y": 170,
+      "note": "liste des mondes : flèche de retour (quitte la navigation Parcours)"
+    },
     "engrenage": {
       "x": 1868,
       "y": 52,

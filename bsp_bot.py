@@ -288,6 +288,7 @@ ECHAP_PLEIN_ECRAN = True
 ALTERNER_VIGNETTES = False
 TRACE = False  # --trace : journalise chaque changement d'écran (mesure de la navigation)
 REC: dict = {}      # récompenses automatiques (vide = désactivé)
+LISTE_RETOUR = None  # (point du fond, clic) de la flèche de retour de la liste des mondes
 PARTIE: dict = {}   # mode de la partie Ouverte / Privée (vide = pas géré, ex. Legacy)
 VIP_BADGE: tuple = ("", (0, 0, 0, 0))  # image du badge VIP, zone de l'avatar où le chercher
 ENC: dict = {}      # encouragements automatiques (vide = désactivé)
@@ -344,6 +345,9 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     FLECHE, FLECHE_FOND, ENGRENAGE = clic("fleche_clic"), pt("fleche_fond"), pt("engrenage")
     RECOMMENCER, MENU_FOND, MENU_MAISON = pt("recommencer"), pt("menu_fond"), pt("menu_maison")
     MENU_MAISON_CLIC, VIDE = clic("menu_maison_clic"), clic("vide_clic")
+    # flèche de retour de la liste des mondes (Legacy : plus bas que celle d'un monde, sous la barre du haut)
+    global LISTE_RETOUR
+    LISTE_RETOUR = (pt("liste_retour_fond"), clic("liste_retour_clic")) if "liste_retour_clic" in pts else None
     # écran « Connexion » après une déconnexion (vu la nuit du 20 au 21/12 : bot bloqué 5 h dessus)
     CONNEXION = [pt(n) for n in ("connexion_haut_gauche", "connexion_haut_droite", "connexion_bas_gauche",
                                  "connexion_bas_droite", "connexion_compte1") if n in pts]
@@ -491,8 +495,8 @@ class Bot:
         self.seulement_encourager = False  # --encouragements-seulement : aucun parcours, juste les encouragements
         self.attente_annoncee = 0.0
         self.enc_max = 0  # --encouragements-max : arrêt après ce nombre d'envois (0 = sans limite)
-        self.mode_ok = False      # mode de la partie vérifié sur l'écran d'accueil
-        self.mode_retour = False  # déjà retourné à l'accueil pour le régler
+        self.mode_ok = False      # mode de la partie vérifié (accueil ou liste des mondes)
+        self.prep = dict(corrections=0, rejoint=False, actualise=False)
         self.dernier_essai_plein_ecran = 0.0
         self.n_dehors = 0
         self.parcours_clique = 0.0  # moment de notre dernier clic sur la tuile Parcours
@@ -708,7 +712,7 @@ class Bot:
         return None
 
     def regler_mode(self):
-        """Écran d'accueil : met la partie en Ouverte ou Privée (Privée seulement avec un compte VIP)."""
+        """Accueil ou liste des mondes : met la partie en Ouverte ou Privée (Privée seulement avec un compte VIP)."""
         self.mode_ok = True
         voulu = "privee" if PARTIE["privee"] else "ouverte"
         if voulu == "privee" and not self.est_vip():
@@ -716,8 +720,10 @@ class Bot:
             voulu = "ouverte"
         click(*PARTIE["bouton"])
         if not self.wait_for(lambda: self._mode_actif() is not None, 3):
-            self.log("partie_echec", "la liste des modes ne s'est pas ouverte")
+            self.log("partie_echec", "liste des modes pas reconnue")
             self.shot("partie_echec")
+            click(*PARTIE["bouton"])  # referme la liste si elle s'est ouverte ailleurs
+            time.sleep(0.8)
             return
         actif = self._mode_actif()
         # cliquer sur un mode le choisit et referme la liste (sur le mode déjà actif : referme seulement)
@@ -1033,7 +1039,10 @@ class Bot:
         ouvert = lambda pts: all(match(q, 12) for q in pts)
         resultat = "echec"
         try:
-            click(*FLECHE)  # liste des mondes → place
+            if not LISTE_RETOUR or not match(LISTE_RETOUR[0], 12):
+                self.log("recompenses_echec", "flèche de retour de la liste pas trouvée")
+                return
+            click(*LISTE_RETOUR[1])  # liste des mondes → place
             if not self.wait_for(lambda: detect() == "PLACE", 15):
                 self.log("recompenses_echec", "place pas atteinte")
                 return
@@ -1161,22 +1170,34 @@ class Bot:
         time.sleep(1.5)
         return True
 
-    def preparer_mondes(self) -> bool:
-        """Vérifie que les 2 mondes sont les 2 premiers de « Joués Récemment », sinon les y remet."""
+    def preparer_mondes(self):
+        """Vérifie que les 2 mondes sont les 2 premiers de « Joués Récemment », sinon les y remet.
+        True = prêt, False = échec, None = retour en arrière en cours : sur Legacy, la liste ne se met à jour
+        qu'après avoir quitté la navigation Parcours ; la boucle y revient puis rappelle cette méthode."""
         try:
             import PIL  # noqa: F401
         except ImportError:
             self.log("preparation_sautee", "Pillow absent (pip install pillow)")
             return True
-        for essai in range(3):  # vérifier → corriger → revérifier (2 corrections au plus)
+        pr = self.prep
+        while True:
             tete = self._ouvrir_a_moi()[:2]
             noms = [MONDES[j]["nom"] if j is not None else "?" for j in tete]
             if set(tete) == set(range(len(MONDES))):
                 self.log("preparation_ok", " / ".join(noms))
                 return True
             self.log("preparation", f"en tête : {' / '.join(noms)}")
-            if essai == 2:
+            if pr["rejoint"] and not pr["actualise"] and LISTE_RETOUR:
+                # mondes rejoints mais liste pas à jour : on sort de la navigation Parcours et on y revient
+                pr["actualise"] = True
+                self.log("navigation", "retour en arrière pour actualiser « Joués Récemment »")
+                click(*LISTE_RETOUR[1])
+                time.sleep(1.5)
+                return None
+            if pr["corrections"] >= 2:
                 break
+            pr["corrections"] += 1
+            pr["rejoint"], pr["actualise"] = True, False
             # 1er déjà bon → on ajoute seulement l'autre ; sinon les deux (le dernier rejoint passe 1er)
             if tete[0] is not None:
                 a_faire = [m for k, m in enumerate(MONDES) if k != tete[0]]
@@ -1231,14 +1252,14 @@ class Bot:
             elif self._panneau_ouvert():  # panneau Amis resté ouvert par-dessus la liste
                 self.log("navigation", "panneau sur la liste")
                 click(*NAV["PANNEAU"][1]); time.sleep(1.2)
-            elif PARTIE.get("privee") and not self.mode_ok and not self.mode_retour and not self.seulement_encourager:
-                # partie privée demandée : le mode se choisit sur l'écran d'accueil, on y retourne une fois
-                self.mode_retour = True
-                self.log("navigation", "retour à l'accueil pour mettre la partie en Privée")
-                click(*FLECHE); time.sleep(1.5)
+            elif PARTIE and not self.mode_ok and not self.seulement_encourager:
+                self.regler_mode()  # le sélecteur Ouverte / Privée est aussi en bas à gauche de la liste
             elif self.a_preparer:
                 self.a_preparer = False
-                if not self.preparer_mondes():
+                ok = self.preparer_mondes()
+                if ok is None:
+                    self.a_preparer = True  # la navigation ramène à la liste, puis on revérifie
+                elif not ok:
                     kernel32.Beep(300, 800)
                     self.log("arret", "préparation ratée : mieux vaut s'arrêter que farmer les mauvais mondes")
                     self.keys.stop = True
