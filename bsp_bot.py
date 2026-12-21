@@ -290,6 +290,7 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     global POPUP, AMOI, AMOI_CLIC, CARTE2, JOUE, PARTEZ, MARQUES, SOCLE, SUIVANT, SUIVANT_PANNEAU
     global SUIVANT_PANNEAU_CLIC, REJOUER, MAISON, FLECHE, FLECHE_FOND, ENGRENAGE, RECOMMENCER
     global MENU_FOND, MENU_MAISON, MENU_MAISON_CLIC, VIDE, ECHECS_AVANT_SORTIE, TITRE, MOUVEMENT
+    global CONNEXION, CONNEXION_CLIC
     global MONDES, GRILLE, RECHERCHER_CLIC, CHAMP_CLIC, LOUPE_CLIC, EFFACER, EFFACER_CLIC
     global ACCUEIL, ACCUEIL_CLIC
     cfg = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -321,6 +322,10 @@ def appliquer_config(path: Path = CONFIG_DEFAUT) -> dict:
     FLECHE, FLECHE_FOND, ENGRENAGE = clic("fleche_clic"), pt("fleche_fond"), pt("engrenage")
     RECOMMENCER, MENU_FOND, MENU_MAISON = pt("recommencer"), pt("menu_fond"), pt("menu_maison")
     MENU_MAISON_CLIC, VIDE = clic("menu_maison_clic"), clic("vide_clic")
+    # écran « Connexion » après une déconnexion (vu la nuit du 20 au 21/12 : bot bloqué 5 h dessus)
+    CONNEXION = [pt(n) for n in ("connexion_haut_gauche", "connexion_haut_droite", "connexion_bas_gauche",
+                                 "connexion_bas_droite", "connexion_compte1") if n in pts]
+    CONNEXION_CLIC = clic("connexion_compte1_clic") if "connexion_compte1_clic" in pts else None
     # navigation hors du parcours (facultatif : chaque écran n'est géré que si ses points existent)
     def groupe(signature, clic_nom):
         if all(n in pts for n in signature) and clic_nom in pts:
@@ -430,6 +435,7 @@ class Bot:
         self.n_dehors = 0
         self.parcours_clique = 0.0  # moment de notre dernier clic sur la tuile Parcours
         self.nav_count = 0
+        self.derniere_reconnexion = 0.0
         self.enc_prochain = 0.0          # pas d'essai d'encouragement avant ce moment
         self.enc_vip = None              # VIP ou non (badge), noté au premier contrôle
         self.enc_attente_notee = False
@@ -1039,7 +1045,15 @@ class Bot:
                 self.log("inconnu_long", f"popup={hexpx(*POPUP[:2])} amoi={hexpx(*AMOI[:2])} "
                                         f"fleche={hexpx(*FLECHE_FOND[:2])} engr={hexpx(*ENGRENAGE[:2])}")
                 self.shot(f"inconnu{self.stats['inconnu_long']}")
-                if match(FLECHE_FOND, 8) and match(ENGRENAGE, 8):
+                if CONNEXION_CLIC and len(CONNEXION) == 5 and all(match(p, 14) for p in CONNEXION[:4]) \
+                        and match(CONNEXION[4], 30):
+                    # jeu déconnecté : on se reconnecte avec le 1er compte (le dernier utilisé), au plus 1 fois / 2 min
+                    if time.time() - self.derniere_reconnexion > 120:
+                        self.derniere_reconnexion = time.time()
+                        self.stats["reconnexions"] = self.stats.get("reconnexions", 0) + 1
+                        self.log("reconnexion", f"écran Connexion : clic sur le 1er compte (n°{self.stats['reconnexions']})")
+                        click(*CONNEXION_CLIC)
+                elif match(FLECHE_FOND, 8) and match(ENGRENAGE, 8):
                     self.stats["secours"] += 1
                     self.restart("secours")
                 elif match(FLECHE_FOND, 8):

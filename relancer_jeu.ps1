@@ -42,7 +42,9 @@ $run = Get-ChildItem $runs -Directory | Where-Object { Test-Path (Join-Path $_.F
 if ($run -and -not $Forcer) {
     $derniere = Get-Content (Join-Path $run.FullName 'events.csv') -Tail 1 -Encoding utf8
     if ($derniere -match ',pause_F8,') { Write-Journal "bot en pause F8 ($($run.Name)) : relance reportée"; exit 0 }
-    if ($derniere -match ',pause_focus,') {
+    # « powershell.exe » devant = la fenêtre de cette tâche elle-même, pas quelqu'un au PC (bloquait toutes les
+    # relances de la nuit du 20 au 21/12 : les clics du bot remettent aussi le compteur d'inactivité à zéro)
+    if ($derniere -match ',pause_focus,' -and $derniere -notmatch 'powershell\.exe') {
         # bot en pause car une autre fenêtre est devant : on ne relance que si personne n'utilise le PC
         $inactif = Get-InactiviteMinutes
         if ($inactif -lt 5) { Write-Journal ("autre fenêtre au premier plan et PC utilisé il y a {0:N0} min : relance reportée" -f $inactif); exit 0 }
