@@ -26,6 +26,7 @@ NON = ("non", "n", "off", "0", "faux", "inactif")
 # couleurs ANSI (activées pour la console Windows dans activer_couleurs)
 VERT, BLEU, GRIS, ROUGE, JAUNE, GRAS, FIN = ("\x1b[92m", "\x1b[94m", "\x1b[90m", "\x1b[91m", "\x1b[93m",
                                             "\x1b[1m", "\x1b[0m")
+BLEU_CLAIR = "\x1b[96m"  # nombres
 
 
 def activer_couleurs():
@@ -156,7 +157,7 @@ class Console(cmd.Cmd):
         return sorted(n[3:] for n in self.get_names() if n.startswith("do_"))
 
     def colorer(self, ligne: str) -> str:
-        """Commande en vert (rouge si aucune ne commence ainsi), choix en bleu."""
+        """Commande en vert (rouge si aucune ne commence ainsi), choix en bleu, nombres en bleu clair."""
         debut = len(ligne) - len(ligne.lstrip())
         reste = ligne[debut:]
         mot, sep, args = reste.partition(" ")
@@ -164,7 +165,13 @@ class Console(cmd.Cmd):
             return ligne
         connue = any(c.startswith(mot.lower()) for c in self.commandes())
         couleur = VERT if connue else ROUGE
-        return ligne[:debut] + couleur + mot + FIN + (sep + BLEU + args + FIN if sep else "")
+        if not sep:
+            return ligne[:debut] + couleur + mot + FIN
+        if mot.lower() == "ami":  # un pseudo peut contenir des chiffres : tout en bleu
+            return ligne[:debut] + couleur + mot + FIN + sep + BLEU + args + FIN
+        args_c = re.sub(r"\S+", lambda m: (BLEU_CLAIR if re.fullmatch(r"\d+(?:[.,]\d+)?", m.group()) else BLEU)
+                        + m.group() + FIN, args)
+        return ligne[:debut] + couleur + mot + FIN + sep + args_c
 
     def completer(self, buf: str) -> str:
         mot, sep, args = buf.lstrip().partition(" ")
