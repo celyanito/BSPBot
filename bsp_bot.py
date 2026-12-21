@@ -117,7 +117,7 @@ class Raccourcis:
                 f9_depuis = f9_depuis or time.time()
                 if time.time() - f9_depuis > 0.5:
                     self.stop = True
-                    kernel32.Beep(700, 120); kernel32.Beep(400, 300)
+                    bip_fin()
             else:
                 f9_depuis = None
             time.sleep(0.03)
@@ -133,6 +133,11 @@ def px(x: int, y: int) -> tuple[int, int, int]:
 
 
 TOL_PLUS = 0  # marge ajoutée à toutes les tolérances (config « tolerance_plus », ex. couleurs relevées sur des JPEG)
+
+
+def bip_fin():
+    """Son de fin (le même que F9) : préparation finie, durée écoulée, arrêt demandé."""
+    kernel32.Beep(700, 120); kernel32.Beep(400, 300)
 
 
 def match(p, tol: int) -> bool:
@@ -1337,6 +1342,7 @@ class Bot:
         elif st == "LISTE":
             if self.fin_apres_serie:
                 self.log("fin_duree", f"série terminée ({self.stats['tours']} tours) : arrêt")
+                bip_fin()
                 self.keys.stop = True
             elif self.keys.pause:
                 self.wait_resume()
@@ -1356,6 +1362,7 @@ class Bot:
                     self.keys.stop = True
                 elif self.seulement_preparer:
                     self.log("arret", "--preparer-seulement : terminé")
+                    bip_fin()
                     self.keys.stop = True
             elif self.encouragement_du():
                 self.encourager()  # entre deux séries de tours, sur la liste des mondes
@@ -1450,7 +1457,7 @@ class Bot:
                         self.fin_apres_serie = True
                         self.log("fin_duree", "durée atteinte : arrêt à la fin de la série de tours")
                     if not jeu_devant() or time.time() > deadline + 600:  # garde-fou : 10 min de plus au maximum
-                        self.log("fin_duree", "arrêt"); break
+                        self.log("fin_duree", "arrêt"); bip_fin(); break
                 if stop_file.exists():
                     stop_file.unlink(missing_ok=True)
                     self.log("fin_fichier_stop"); break
