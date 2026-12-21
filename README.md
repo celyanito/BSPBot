@@ -2,9 +2,6 @@
 
 Bot de farm d'XP en parcours pour **BlockStarPlanet** et **BlockStarPlanet Legacy** (Windows). Il joue un parcours en boucle en regardant l'écran, et alterne entre deux mondes, 3 tours chacun (au-delà, l'XP baisse).
 
-> [!WARNING]
-> Utiliser un bot va contre les règles de BlockStarPlanet : ton compte peut être suspendu ou banni.
-
 ## Installer
 
 1. [Python](https://www.python.org/downloads/) 3.10 ou plus, avec **« Add python.exe to PATH »** coché.
